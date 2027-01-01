@@ -124,6 +124,20 @@ def list_apps():
     print(json.dumps({"apps": sorted(apps, key=lambda a: a["name"].lower()), "running": running}))
 
 
+def list_updatable():
+    """Print the apps' packages that apt can download, and so update."""
+    files = desktop_files()
+    packages = set(owners(*[path[len(ROOT):] for path in files]).values()) if files else set()
+    found = set()
+    name = None
+    for line in run("apt-cache", "policy", "--", *sorted(packages), check=False).splitlines() if packages else []:
+        if not line.startswith(" "):
+            name = line.rstrip(":")
+        elif re.match(r"\s+-?\d+ \S+:/", line):  # a priority and a URL; installed ones have a plain path
+            found.add(name)
+    print(json.dumps(sorted(found)))
+
+
 def launch(app_id):
     path = f"{ROOT}{LAUNCHER_DIR}/applications/{app_id}.desktop"
     if path not in desktop_files():
@@ -172,6 +186,7 @@ def remove(package, *expected):
 def main(action, *args):
     actions = {
         "list": list_apps,
+        "updatable": list_updatable,
         "launch": launch,
         "stop": stop,
         "plan": lambda package: print(json.dumps(checked_plan(package))),

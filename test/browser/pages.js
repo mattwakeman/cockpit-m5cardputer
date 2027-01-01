@@ -197,7 +197,8 @@ const steps = {
 
     "an old app is offered an update in both places": async () => {
         await open("Apps", "apps");
-        await text("Version 2").waitFor();
+        await text("Version 2").waitFor(); // it is in the store, so there is no note
+        await text("No update source").waitFor(); // for the demo app
         installOld("old");
 
         await open("App store", "store");

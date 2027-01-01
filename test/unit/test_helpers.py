@@ -303,6 +303,23 @@ class Apps(DeviceCase):
         self.assertEqual(demo["icon"], "data:image/png;base64,cG5n")
         self.assertEqual((home["name"], home["package"], home["removable"]), ("Home", "applaunch", False))
 
+    def test_updatable(self):
+        self.add_app("demo", "Name=Demo\nExec=x\n")
+        base = f"/{self.DIRECTORY}/applications"
+        self.outputs = {
+            ("dpkg-query", "-S"): f"music: {base}/music.desktop\ndemo: {base}/demo.desktop\n",
+            # from a real device, and from Debian
+            ("apt-cache", "policy"):
+                "music:\n  Installed: 0.1.7\n  Candidate: 0.1.7\n  Version table:\n"
+                " *** 0.1.7 100\n        100 /var/lib/dpkg/status\n"
+                "demo:\n  Installed: 1\n  Candidate: 2\n  Version table:\n"
+                "     2 500\n        500 http://deb.debian.org/debian trixie/main arm64 Packages\n"
+                " *** 1 100\n        100 /var/lib/dpkg/status\n",
+        }
+        with mock.patch("sys.stdout", new_callable=io.StringIO) as out:
+            self.apps.list_updatable()
+        self.assertEqual(json.loads(out.getvalue()), ["demo"])
+
     def test_launch(self):
         self.add_app("demo", "Name=Demo\nExec=env A=$B /opt/demo %U 100%%\n")
         self.apps.launch("demo")

@@ -86,6 +86,10 @@ function byLine(callback: (line: string) => void) {
 export const listApps = async (): Promise<{ apps: InstalledApp[], running: string | null }> =>
     JSON.parse(await python.spawn(appsScript, ["list"], { err: "message" }));
 
+/* Packages of apps that apt can update */
+export const listUpdatable = async (): Promise<string[]> =>
+    JSON.parse(await python.spawn(appsScript, ["updatable"], { err: "message" }));
+
 export const launchApp = (id: string) => python.spawn(appsScript, ["launch", id], { err: "message" });
 
 export const stopApp = () => python.spawn(appsScript, ["stop"], { err: "message" });
