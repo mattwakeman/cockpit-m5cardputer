@@ -46,7 +46,7 @@ the layout, building and installing. This file has what the code does not show.
 ## Hardware facts
 
 The assumptions come from [ZeroDesk](https://github.com/richardhxwang/zerodesk)
-(MIT). "Confirmed" means that a debug report from a real device shows it. When a
+(MIT). "Confirmed" means that a debug report or a check on a real device shows it. When a
 report confirms or contradicts one, update the code and this table together.
 
 | What | Assumed | Confirmed | Used in |
@@ -58,14 +58,15 @@ report confirms or contradicts one, update the code and this table together.
 | Motion sensors | `bmi270` and `bmm150` through IIO | Yes | `helpers/sensors.py` |
 | Sensor axes | as in `MOUNTING` | No | `helpers/sensors.py` |
 | Camera | `rpicam-vid` and `rpicam-still` | Yes, with an `imx219` | `device.ts`, `helpers/timelapse.py` |
-| Camera mounting | upside down | No | `device.ts`, `helpers/timelapse.py` |
+| Camera mounting | upside down | Yes | `device.ts`, `helpers/timelapse.py` |
 
 - The device has 361 MB of memory, and most of it is in use. `/tmp` is in memory on
   Debian 13, so put large files in `/var/tmp`.
 - The launcher package has an app entry of its own (`zclaw.desktop`), which cannot
   be removed by itself.
 - The apps that M5Stack installs are mostly not in the store's list, so the store
-  neither shows nor updates them.
+  neither shows nor updates them. Apt has no source for them either, so the Apps page
+  says "No update source".
 
 ## Testing
 

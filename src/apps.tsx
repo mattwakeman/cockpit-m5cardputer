@@ -14,7 +14,7 @@ import { Stack } from "@patternfly/react-core/dist/esm/layouts/Stack/index.js";
 
 import cockpit from 'cockpit';
 
-import { type InstalledApp, errorText, launchApp, listApps, stopApp } from './device';
+import { type InstalledApp, errorText, launchApp, listApps, listUpdatable, stopApp } from './device';
 import { RemoveDialog } from './remove';
 import { type Installer, UpdateAll, useStoreApps } from './store';
 
@@ -24,6 +24,7 @@ export const Apps = ({ admin, installer }: { admin: boolean, installer: Installe
     const { busy, install } = installer;
     const store = useStoreApps(busy);
     const [apps, setApps] = useState<InstalledApp[] | null>(null);
+    const [updatable, setUpdatable] = useState<string[] | null>(null);
     const [running, setRunning] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [pending, setPending] = useState(false);
@@ -38,6 +39,9 @@ export const Apps = ({ admin, installer }: { admin: boolean, installer: Installe
             setError(errorText(ex));
         }
     }, []);
+
+    // separate, because apt is slow on the device; without it, the notes are left out
+    useEffect(() => { listUpdatable().then(setUpdatable, ex => console.warn(errorText(ex))) }, []);
 
     // reload when a store installation ends
     useEffect(() => { if (!busy) refresh(); }, [busy, refresh]);
@@ -55,6 +59,11 @@ export const Apps = ({ admin, installer }: { admin: boolean, installer: Installe
     };
 
     const updateFor = (app: InstalledApp) => store.apps?.find(offer => offer.update && offer.package === app.package);
+    const noSource = (app: InstalledApp) => store.apps && updatable &&
+        !store.apps.some(offer => offer.package === app.package) && !(app.package && updatable.includes(app.package));
+    const versionText = (app: InstalledApp) =>
+        [app.version && cockpit.format(_("Version $0"), app.version), noSource(app) && _("No update source")]
+                .filter(Boolean).join(" · ");
 
     return (
         <Stack hasGutter>
@@ -87,8 +96,7 @@ export const Apps = ({ admin, installer }: { admin: boolean, installer: Installe
                                                 <Label color="blue" isCompact>
                                                     {cockpit.format(_("Update to $0"), update.version)}
                                                 </Label>}
-                                            {app.version &&
-                                                <div><small>{cockpit.format(_("Version $0"), app.version)}</small></div>}
+                                            <div><small>{versionText(app)}</small></div>
                                             {app.comment && <div><small>{app.comment}</small></div>}
                                         </DataListCell>,
                                     ]}
