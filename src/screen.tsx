@@ -11,7 +11,7 @@ import { Switch } from "@patternfly/react-core/dist/esm/components/Switch/index.
 
 import cockpit from 'cockpit';
 
-import { errorText, openScreen } from './device';
+import { errorText, openScreen, saveBlob, timestamp } from './device';
 import { KEY_CODES } from './keys';
 
 const _ = cockpit.gettext;
@@ -29,6 +29,7 @@ export const Screen = () => {
     const [problem, setProblem] = useState<string | null>(null);
     const [control, setControl] = useState(false);
     const [active, setActive] = useState(false);
+    const [hasPicture, setHasPicture] = useState(false);
 
     useEffect(() => {
         if (!active)
@@ -42,6 +43,7 @@ export const Screen = () => {
                 target.height = band.height;
             }
             target.getContext("2d")?.putImageData(new ImageData(band.pixels, band.width), 0, band.firstRow);
+            setHasPicture(true);
         }, setProblem);
         connection.current = screen;
         let closed = false;
@@ -88,12 +90,18 @@ export const Screen = () => {
             event.preventDefault();
     };
 
+    const save = () => canvas.current?.toBlob(blob => {
+        if (blob)
+            saveBlob(blob, `cardputerzero-screen_${timestamp()}.png`);
+    });
+
     if (!active) {
         const start = () => {
             held.current.clear();
             setError(null);
             setProblem(null);
             setControl(false);
+            setHasPicture(false);
             setActive(true);
         };
         return (
@@ -106,9 +114,10 @@ export const Screen = () => {
 
     return (
         <Stack hasGutter>
-            <StackItem>
+            <Flex>
                 <Button variant="secondary" onClick={() => setActive(false)}>{_("Stop live view")}</Button>
-            </StackItem>
+                <Button isDisabled={!hasPicture} onClick={save}>{_("Save screenshot")}</Button>
+            </Flex>
             <Switch
                 id="keyboard-control" label={_("Control with my keyboard")} isChecked={control}
                 onChange={(_event, checked) => {

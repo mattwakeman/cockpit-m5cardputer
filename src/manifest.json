@@ -23,6 +23,10 @@
         "sensors": {
             "label": "Sensors",
             "order": 204
+        },
+        "controls": {
+            "label": "Device controls",
+            "order": 205
         }
     },
 

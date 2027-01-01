@@ -24,7 +24,7 @@ import {
 
 import cockpit from 'cockpit';
 
-import { type InstallProgress, type StoreApp, errorText, installApp, listStore } from './device';
+import { type InstallProgress, type Installable, type StoreApp, errorText, installApp, listStore } from './device';
 import { RemoveDialog } from './remove';
 
 const _ = cockpit.gettext;
@@ -51,10 +51,10 @@ const PERMISSIONS: Record<string, string> = {
 };
 
 export interface Job {
-    apps: StoreApp[]; // installed one after the other
+    apps: Installable[]; // installed one after the other
     current: number;
     progress: InstallProgress | null;
-    failures: { app: StoreApp, error: string }[];
+    failures: { app: Installable, error: string }[];
     done: boolean;
 }
 
@@ -63,7 +63,7 @@ export function useInstaller() {
     const [job, setJob] = useState<Job | null>(null);
     const busy = job !== null && !job.done;
 
-    const install = async (...apps: StoreApp[]) => {
+    const install = async (...apps: Installable[]) => {
         const failures: Job["failures"] = [];
         for (const [current, app] of apps.entries()) {
             const state = { apps, current, failures, done: false };
