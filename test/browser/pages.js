@@ -13,7 +13,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 
 import { chromium } from 'playwright-core';
 
-const [,, url, root, oldPackage] = process.argv;
+const [,, url, root, store] = process.argv;
 const APPS = "/usr/share/APPLaunch/applications";
 
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM || "/usr/bin/chromium" });
@@ -83,6 +83,8 @@ async function saved(name) {
 /* Format, width, height and number of pictures, after decoding them all */
 const probe = path => execFileSync("ffprobe", ["-loglevel", "error", "-count_frames", "-of", "csv=p=0",
     "-show_entries", "stream=codec_name,width,height,nb_read_frames", path], { encoding: "utf8" }).trim();
+
+const installOld = name => execFileSync("dpkg", ["-i", `${store}/${name}.deb`], { stdio: "ignore" });
 
 const steps = {
     "the live view starts only when asked": async () => {
@@ -196,7 +198,7 @@ const steps = {
     "an old app is offered an update in both places": async () => {
         await open("Apps", "apps");
         await text("Version 2").waitFor();
-        execFileSync("dpkg", ["-i", oldPackage], { stdio: "ignore" });
+        installOld("old");
 
         await open("App store", "store");
         await button("Updates (1)").click();
@@ -210,7 +212,7 @@ const steps = {
         await text("Update to 2").waitFor({ state: "detached" });
     },
 
-    "the new app can be removed": async () => {
+    "the new app can be removed from the Apps page": async () => {
         await open("Apps", "apps");
         await text("Test App").waitFor();
         await button("Remove").click();
@@ -219,6 +221,34 @@ const steps = {
         await until("the app is gone", () => !fs.existsSync(APPS + "/testapp.desktop"));
         fs.unlinkSync(root + APPS + "/testapp.desktop");
         await dialog.waitFor({ state: "detached" });
+    },
+
+    "an app can be removed from the store too": async () => {
+        installOld("old");
+        await open("App store", "store");
+        await button("Installed (1)").click();
+        await button("Details of Test App").click();
+        await frame.getByRole("dialog").getByRole("button", { name: "Remove", exact: true })
+                .click();
+        await text("cockpit-m5cardputer-testapp").waitFor();
+        await frame.getByRole("dialog").getByRole("button", { name: "Remove", exact: true })
+                .click();
+        await button("Installed (0)").waitFor();
+        assert(!fs.existsSync(APPS + "/testapp.desktop"));
+    },
+
+    "all apps can be updated at once, even if one fails": async () => {
+        await open("Apps", "apps");
+        installOld("old-broken");
+        installOld("old");
+        await open("App store", "store");
+        await button("Update all (2)").click();
+        await frame.getByText("1 app was updated").waitFor();
+        await frame.getByText("Broken App was not installed").waitFor();
+        await button("Installed (2)").waitFor();
+        await button("Update all (1)").waitFor();
+        await open("Apps", "apps");
+        await button("Update all (1)").waitFor();
     },
 
     "pages in the background leave the device alone": async () => {

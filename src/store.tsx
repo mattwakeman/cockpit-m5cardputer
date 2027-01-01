@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: LGPL-2.1-or-later
  */
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Alert } from "@patternfly/react-core/dist/esm/components/Alert/index.js";
 import { Button } from "@patternfly/react-core/dist/esm/components/Button/index.js";
 import {
@@ -26,6 +26,7 @@ import {
 import cockpit from 'cockpit';
 
 import { type InstallProgress, type StoreApp, errorText, installApp, listStore } from './device';
+import { RemoveDialog } from './remove';
 
 const _ = cockpit.gettext;
 
@@ -51,57 +52,84 @@ const PERMISSIONS: Record<string, string> = {
 };
 
 export interface Job {
-    app: StoreApp;
+    apps: StoreApp[]; // installed one after the other
+    current: number;
     progress: InstallProgress | null;
-    error: string | null;
+    failures: { app: StoreApp, error: string }[];
     done: boolean;
 }
 
-/* Lives above the tabs, so an installation stays visible when switching */
+/* Lives above the pages' contents, so that an installation stays visible */
 export function useInstaller() {
     const [job, setJob] = useState<Job | null>(null);
     const busy = job !== null && !job.done;
 
-    const install = (app: StoreApp) => {
-        const update = (change: Partial<Job>) => setJob(current => current && { ...current, ...change });
-        setJob({ app, progress: null, error: null, done: false });
-        installApp(app, progress => update({ progress }))
-                .then(() => update({ done: true }))
-                .catch(ex => update({ done: true, error: errorText(ex) }));
+    const install = async (...apps: StoreApp[]) => {
+        const failures: Job["failures"] = [];
+        for (const [current, app] of apps.entries()) {
+            const state = { apps, current, failures, done: false };
+            setJob({ ...state, progress: null });
+            try {
+                await installApp(app, progress => setJob({ ...state, progress }));
+            } catch (ex) {
+                // the other apps do not depend on this one
+                failures.push({ app, error: errorText(ex) });
+            }
+        }
+        setJob({ apps, current: apps.length, progress: null, failures, done: true });
     };
     return { job, busy, install, dismiss: () => setJob(null) };
 }
-
 export type Installer = ReturnType<typeof useInstaller>;
 
 export const JobStatus = ({ job, dismiss }: Installer) => {
     if (!job)
         return null;
-    const title = job.app.title;
+    const { apps, current, failures } = job;
     if (!job.done) {
         const { step, percent } = job.progress ?? { step: "download", percent: null };
+        const position = apps.length > 1 ? cockpit.format(_("$0 of $1"), current + 1, apps.length) + " · " : "";
         return (
             <Progress
-                title={`${title}: ${STEPS[step]}`} value={percent ?? 0}
+                title={`${position}${apps[current].title}: ${STEPS[step]}`} value={percent ?? 0}
                 {...percent === null && { label: _("Please wait"), valueText: _("Please wait") }}
             />
         );
     }
     const close = <Button variant="link" isInline onClick={dismiss}>{_("Dismiss")}</Button>;
-    if (job.error) {
-        return (
-            <Alert
-                isInline variant="danger" title={cockpit.format(_("$0 was not installed"), title)} actionLinks={close}
-            >
-                <pre className="install-error">{job.error}</pre>
-            </Alert>
-        );
-    }
-    return <Alert isInline variant="success" title={cockpit.format(_("$0 is installed"), title)} actionLinks={close} />;
+    const installed = apps.length - failures.length;
+    return (
+        <>
+            {failures.map(({ app, error }) =>
+                <Alert
+                    key={app.package} isInline variant="danger" actionLinks={installed === 0 && close}
+                    title={cockpit.format(_("$0 was not installed"), app.title)}
+                >
+                    <pre className="install-error">{error}</pre>
+                </Alert>)}
+            {installed > 0 &&
+                <Alert
+                    isInline variant="success" actionLinks={close}
+                    title={apps.length === 1
+                        ? cockpit.format(_("$0 is installed"), apps[0].title)
+                        : cockpit.format(cockpit.ngettext("$0 app was updated", "$0 apps were updated", installed), installed)}
+                />}
+        </>
+    );
 };
 
-const Details = ({ app, admin, busy, onInstall, onClose }: {
-    app: StoreApp, admin: boolean, busy: boolean, onInstall: () => void, onClose: () => void
+/* Shown while there are updates */
+export const UpdateAll = ({ apps, installer }: { apps: StoreApp[] | null, installer: Installer }) => {
+    const updates = apps?.filter(app => app.update) ?? [];
+    return updates.length > 0 &&
+        <Button isDisabled={installer.busy} onClick={() => installer.install(...updates)}>
+            {cockpit.format(_("Update all ($0)"), updates.length)}
+        </Button>;
+};
+
+const Details = ({ app, admin, busy, onInstall, onRemove, onClose }: {
+    app: StoreApp, admin: boolean, busy: boolean, onInstall: () => void, onRemove: () => void,
+    onClose: () => void
 }) => (
     <Modal isOpen variant="medium" onClose={onClose} aria-label={app.title}>
         <ModalHeader title={app.title} description={app.summary} />
@@ -126,7 +154,7 @@ const Details = ({ app, admin, busy, onInstall, onClose }: {
                     title={_("Apps can change anything on the device while they install. Only install apps you trust.")}
                 />
                 {!admin &&
-                    <Alert isInline isPlain variant="info" title={_("Turn on administrative access to install apps.")} />}
+                    <Alert isInline isPlain variant="info" title={_("Turn on administrative access to install or remove apps.")} />}
             </Stack>
         </ModalBody>
         <ModalFooter>
@@ -134,6 +162,8 @@ const Details = ({ app, admin, busy, onInstall, onClose }: {
                 <Button onClick={onInstall} isDisabled={!admin || busy}>
                     {app.update ? _("Update") : _("Install")}
                 </Button>}
+            {app.installed &&
+                <Button variant="danger" onClick={onRemove} isDisabled={!admin || busy}>{_("Remove")}</Button>}
             <Button variant="link" onClick={onClose}>{_("Close")}</Button>
         </ModalFooter>
     </Modal>
@@ -141,6 +171,7 @@ const Details = ({ app, admin, busy, onInstall, onClose }: {
 
 /* What the store offers and what is installed; reloaded whenever nothing is busy */
 export function useStoreApps(busy: boolean) {
+    const [attempt, setAttempt] = useState(0);
     const [apps, setApps] = useState<StoreApp[] | null>(null);
     const [error, setError] = useState<string | null>(null);
 
@@ -152,18 +183,20 @@ export function useStoreApps(busy: boolean) {
             list => { if (!closed) { setApps(list); setError(null) } },
             ex => { if (!closed) setError(errorText(ex)); });
         return () => { closed = true };
-    }, [busy]);
-    return { apps, error };
+    }, [busy, attempt]);
+    const reload = useCallback(() => setAttempt(number => number + 1), []);
+    return { apps, error, reload };
 }
 
 export const Store = ({ admin, installer }: { admin: boolean, installer: Installer }) => {
     const { busy, install } = installer;
-    const { apps, error } = useStoreApps(busy);
+    const { apps, error, reload } = useStoreApps(busy);
     const [view, setView] = useState<View>("all");
     const [search, setSearch] = useState("");
     const [category, setCategory] = useState("");
     const [shown, setShown] = useState(PAGE);
     const [selected, setSelected] = useState<StoreApp | null>(null);
+    const [removing, setRemoving] = useState<StoreApp | null>(null);
 
     const categories = useMemo(() => [...new Set(apps?.flatMap(app => app.categories))].sort(), [apps]);
     const matches = useMemo(() => {
@@ -203,6 +236,10 @@ export const Store = ({ admin, installer }: { admin: boolean, installer: Install
                                         />)}
                                 </ToggleGroup>
                             </ToolbarItem>
+                            {admin &&
+                                <ToolbarItem>
+                                    <UpdateAll apps={apps} installer={installer} />
+                                </ToolbarItem>}
                             <ToolbarItem>
                                 <SearchInput
                                     aria-label={_("Search apps")} placeholder={_("Search apps")} value={search}
@@ -249,6 +286,13 @@ export const Store = ({ admin, installer }: { admin: boolean, installer: Install
                                     {app.update
                                         ? <Label color="blue" isCompact>{_("Update available")}</Label>
                                         : app.installed && <Label color="green" isCompact>{_("Installed")}</Label>}
+                                    {admin && app.installed &&
+                                        <Button
+                                            variant="link" isDanger size="sm" isDisabled={busy} onClick={() => setRemoving(app)}
+                                            aria-label={cockpit.format(_("Remove $0"), app.title)}
+                                        >
+                                            {_("Remove")}
+                                        </Button>}
                                 </CardFooter>
                             </Card>)}
                     </Gallery>
@@ -259,6 +303,12 @@ export const Store = ({ admin, installer }: { admin: boolean, installer: Install
                 <Details
                     app={selected} admin={admin} busy={busy} onClose={() => setSelected(null)}
                     onInstall={() => { install(selected); setSelected(null) }}
+                    onRemove={() => { setRemoving(selected); setSelected(null) }}
+                />}
+            {removing &&
+                <RemoveDialog
+                    title={removing.title} name={removing.package} onClose={() => setRemoving(null)}
+                    onRemoved={() => { setRemoving(null); reload() }}
                 />}
         </Stack>
     );

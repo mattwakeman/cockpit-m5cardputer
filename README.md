@@ -6,7 +6,7 @@ A [Cockpit](https://cockpit-project.org/) extension for the M5Stack CardputerZer
 |---|---|
 | Screen | Shows the built-in screen live once you start it. Typing to the device is off until you switch it on. |
 | Apps | Starts, stops, updates and removes installed apps |
-| App store | Searches, installs and updates apps from [cardputer.cc](https://cardputer.cc) |
+| App store | Searches, installs, updates and removes apps from [cardputer.cc](https://cardputer.cc) |
 | Camera | Shows the camera live once you start it, saves photos to your computer and takes time lapses |
 | Sensors | Battery, temperature, level, compass and live motion charts |
 | CardputerZero debug | Makes a report about the device that you can copy |
