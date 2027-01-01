@@ -260,11 +260,27 @@ const steps = {
     },
 
     "the debug report can be copied": async () => {
+        const collected = () => until("the report is complete", () => button("Run again").isEnabled());
         await open("CardputerZero debug", "debug");
+        await collected();
         await button("Copy report").click();
         await text("Copied").waitFor();
         const report = await page.evaluate(() => navigator.clipboard.readText());
         assert.match(report, /== System[^]*== Controls and buses/);
+
+        // some browsers refuse the modern way of copying
+        await page.evaluate(() => navigator.clipboard.writeText(""));
+        await button("Run again").click();
+        await collected();
+        await frame.locator("body").evaluate(() => {
+            navigator.clipboard.writeText = () => Promise.reject(new Error("not allowed"));
+        });
+        await button("Copy report").click();
+        await text("Copied").waitFor();
+        assert.match(await page.evaluate(() => navigator.clipboard.readText()), /== System[^]*== Controls and buses/);
+
+        const file = await saved("Save report");
+        assert.match(fs.readFileSync(file.path, "utf8"), /== System[^]*== Controls and buses/);
     },
 
     "there were no errors in the browser": () => assert.deepEqual(pageErrors, []),
