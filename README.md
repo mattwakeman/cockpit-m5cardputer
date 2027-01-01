@@ -16,9 +16,7 @@ Nothing keeps running after Cockpit is closed, except an app you
 started or an installation in progress.
 
 **Status:** tested with a simulated device only, not yet on a real
-CardputerZero. If something does not work, use
-CardputerZero debug → Copy report and include
-the report in an issue.
+CardputerZero.
 
 ## Layout
 
@@ -53,7 +51,30 @@ missing:
     sudo apt update
     sudo apt install ./cockpit-m5cardputer.deb
 
-Cockpit is then at `https://<device address>:9090`.
+Cockpit is then at `https://<device address>:9090`. Log in as the user that the
+device's launcher runs as, because apps are started for that user.
+
+To update, run the same commands again. To remove the extension:
+
+    sudo apt remove cockpit-m5cardputer
+
+## Troubleshooting
+
+- **"Turn on administrative access to do this":** installing and removing apps needs
+  it. Use the button at the top of Cockpit.
+- **"Another program is using the camera":** close the camera app on the device.
+- **A menu entry is missing or a page looks old after an update:** log out of Cockpit
+  and in again.
+- **Anything else:** open CardputerZero debug, press Copy report and include the report
+  in an [issue](https://github.com/mattwakeman/cockpit-m5cardputer/issues).
+
+## Update the download
+
+After a change in `src/`, commit it, then rebuild the package that the install
+command fetches:
+
+    make deb
+    cp output/cockpit-m5cardputer_<version>_all.deb download/cockpit-m5cardputer.deb
 
 ## Release
 
