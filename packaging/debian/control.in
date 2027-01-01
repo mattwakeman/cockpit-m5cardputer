@@ -1,0 +1,11 @@
+Package: cockpit-m5cardputer
+Version: @VERSION@
+Architecture: all
+Maintainer: cockpit-m5cardputer developers <noreply@github.com>
+Depends: cockpit-bridge (>= 337)
+Recommends: cockpit
+Section: admin
+Priority: optional
+Homepage: https://github.com/mattwakeman/cockpit-m5cardputer
+Description: Cockpit module for the M5Stack CardputerZero
+ Adds a CardputerZero page to the Cockpit web console.

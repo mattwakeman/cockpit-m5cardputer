@@ -1,0 +1,41 @@
+# Push a version tag such as 0.1 to build the .deb and publish it as a release.
+# The file name is fixed, so releases/latest/download/cockpit-m5cardputer.deb
+# always serves the newest version.
+name: release
+on:
+  push:
+    tags:
+      # this is a glob, not a regexp
+      - '[0-9]*'
+
+jobs:
+  deb:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      # create the GitHub release
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # git describe needs the tags
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Check
+        run: make check
+
+      - name: Build package
+        run: make deb VERSION="$GITHUB_REF_NAME"
+
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp "output/cockpit-m5cardputer_${GITHUB_REF_NAME}_all.deb" cockpit-m5cardputer.deb
+          gh release create "$GITHUB_REF_NAME" cockpit-m5cardputer.deb \
+            --verify-tag --title "$GITHUB_REF_NAME" --generate-notes
