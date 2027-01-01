@@ -4,8 +4,33 @@
     },
 
     "menu": {
-        "index": {
-            "label": "CardputerZero"
+        "screen": {
+            "label": "Screen",
+            "order": 200
+        },
+        "apps": {
+            "label": "Apps",
+            "order": 201
+        },
+        "store": {
+            "label": "App store",
+            "order": 202
+        },
+        "camera": {
+            "label": "Camera",
+            "order": 203
+        },
+        "sensors": {
+            "label": "Sensors",
+            "order": 204
         }
-    }
+    },
+
+    "tools": {
+        "debug": {
+            "label": "CardputerZero debug"
+        }
+    },
+
+    "content-security-policy": "img-src 'self' data: https://raw.githubusercontent.com"
 }

@@ -101,7 +101,7 @@ const context = await esbuild.context({
     external: ['*.woff', '*.woff2', '*.jpg', '*.svg', '../../assets*'],
     // Move all legal comments to a .LEGAL.txt file
     legalComments: 'external',
-    loader: { ".js": "jsx", ".py": "text" },
+    loader: { ".js": "jsx", ".py": "text", ".sh": "text" },
     minify: production,
     nodePaths,
     outdir,
@@ -116,7 +116,11 @@ const context = await esbuild.context({
                 build.onEnd((output, _outputFiles) => {
                     if (output?.errors.length === 0) {
                         fs.copyFileSync(`${srcdir}/src/manifest.json`, `${outdir}/manifest.json`);
-                        fs.copyFileSync(`${srcdir}/src/index.html`, `${outdir}/index.html`);
+                        // one page per menu entry, all from the same template
+                        const manifest = JSON.parse(fs.readFileSync(`${srcdir}/src/manifest.json`));
+                        const template = fs.readFileSync(`${srcdir}/src/index.html`, 'utf8');
+                        for (const [page, { label }] of Object.entries({ ...manifest.menu, ...manifest.tools }))
+                            fs.writeFileSync(`${outdir}/${page}.html`, template.replace("@TITLE@", label));
                     }
                 });
             }

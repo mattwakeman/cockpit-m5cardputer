@@ -2,8 +2,23 @@
 
 A [Cockpit](https://cockpit-project.org/) extension for the M5Stack CardputerZero.
 
-Planned: screen sharing, app management, an app store, live camera and sensor
-readings. So far the extension only shows the device model.
+| Page | What it does |
+|---|---|
+| Screen | Shows the built-in screen live once you start it. Typing to the device is off until you switch it on. |
+| Apps | Starts, stops and removes installed apps |
+| App store | Searches and installs apps from [cardputer.cc](https://cardputer.cc) |
+| Camera | Shows the camera live once you start it |
+| Sensors | Battery, temperature, level, compass and live motion charts |
+| CardputerZero debug | Makes a report about the device that you can copy |
+
+The live screen, camera and sensors stop when you leave their page.
+Nothing keeps running after Cockpit is closed, except an app you
+started or an installation in progress.
+
+**Status:** tested with a simulated device only, not yet on a real
+CardputerZero. If something does not work, use
+CardputerZero debug → Copy report and include
+the report in an issue.
 
 ## Layout
 
@@ -11,10 +26,12 @@ The layout follows Cockpit's [starter kit](https://github.com/cockpit-project/st
 
 | Path | Contents |
 |---|---|
-| `src/` | The extension: `manifest.json`, `index.html` and the React code |
+| `src/` | The extension: `manifest.json`, `index.html` (the template of all pages) and the React code |
+| `src/helpers/` | Python scripts that the page runs on the device |
 | `download/` | The latest built `.deb`, for direct download |
 | `packaging/debian/` | Metadata for the `.deb` |
-| `test/device/` | Scripts to run on a CardputerZero |
+| `test/device/` | The script behind the debug page, which also runs on its own |
+| `test/unit/` | Tests of the helpers against a simulated device |
 | `build.js`, `Makefile` | Build; the result goes to `dist/` |
 | `pkg/lib/` | Cockpit's shared library, fetched by `make` and not committed |
 
@@ -24,7 +41,7 @@ Needs `git`, `make`, `dpkg-deb`, Node.js and npm. Build on a computer, not on
 the device:
 
     make          # build into dist/
-    make check    # type check and lint
+    make check    # type check, lint and unit tests
     make deb      # build output/cockpit-m5cardputer_<version>_all.deb
 
 ## Install on the device

@@ -1,3 +1,6 @@
+# general patterns
+__pycache__/
+
 # toplevel (/...); /pkg/ is fetched from the Cockpit repository by make
 /dist/
 /metafile.json
