@@ -39,6 +39,7 @@ check: $(NODE_MODULES_TEST) $(COCKPIT_REPO_STAMP)
 	npm run typecheck
 	npm run eslint
 	npm run stylelint
+	python3 test/unit/test_helpers.py
 	bash -n test/device/probe.sh
 
 install: $(DIST_TEST)

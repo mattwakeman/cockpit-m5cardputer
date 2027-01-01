@@ -14,6 +14,9 @@ import { Application } from './app.jsx';
 import "patternfly/patternfly-6-cockpit.scss";
 import './app.scss';
 
+// each menu entry has its own page, such as screen.html
+const page = window.location.pathname.split("/").pop()!.replace(/\.html$/, "");
+
 document.addEventListener("DOMContentLoaded", () => {
-    createRoot(document.getElementById("app")!).render(<Application />);
+    createRoot(document.getElementById("app")!).render(<Application page={page} />);
 });

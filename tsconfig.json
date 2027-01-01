@@ -1,7 +1,6 @@
 {
   "compilerOptions": {
     "allowJs": true,
-    "checkJs": true,
     "exactOptionalPropertyTypes": true,
     "noUncheckedSideEffectImports": false,
     "jsx": "react",
