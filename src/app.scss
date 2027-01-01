@@ -44,6 +44,16 @@
   justify-content: flex-end;
 }
 
+.button-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--pf-t--global--spacer--sm);
+}
+
+.show-more {
+  align-self: center;
+}
+
 .store-card-header {
   display: flex;
   align-items: center;

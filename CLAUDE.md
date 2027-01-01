@@ -34,6 +34,9 @@ the layout, building and installing. This file has what the code does not show.
   starting another, and do not offer the live picture during a time lapse.
 - **Time lapse videos are not encoded again.** `helpers/timelapse.py` puts the JPEG
   pictures into an AVI file, which needs no extra software and little CPU time.
+- **Buttons look the same everywhere.** Use `variant="secondary"`, with `isDanger` if
+  it removes something, and `size="sm"` in lists and cards. Only the main action of a
+  dialog or page is filled. Do not use text links as buttons, or put labels among buttons.
 - **Installs are checked.** `helpers/store.py` accepts only known hosts, and
   checks the SHA-256 and the package name before it runs apt. Removal refuses to
   take the launcher or Cockpit with it, and removes only what the user confirmed.

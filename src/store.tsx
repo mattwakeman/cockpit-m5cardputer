@@ -3,7 +3,7 @@
  */
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Alert } from "@patternfly/react-core/dist/esm/components/Alert/index.js";
+import { Alert, AlertActionCloseButton } from "@patternfly/react-core/dist/esm/components/Alert/index.js";
 import { Button } from "@patternfly/react-core/dist/esm/components/Button/index.js";
 import {
     Card, CardBody, CardFooter, CardHeader, CardTitle
@@ -18,7 +18,6 @@ import { Progress } from "@patternfly/react-core/dist/esm/components/Progress/in
 import { SearchInput } from "@patternfly/react-core/dist/esm/components/SearchInput/index.js";
 import { Spinner } from "@patternfly/react-core/dist/esm/components/Spinner/index.js";
 import { Stack } from "@patternfly/react-core/dist/esm/layouts/Stack/index.js";
-import { ToggleGroup, ToggleGroupItem } from "@patternfly/react-core/dist/esm/components/ToggleGroup/index.js";
 import {
     Toolbar, ToolbarContent, ToolbarItem
 } from "@patternfly/react-core/dist/esm/components/Toolbar/index.js";
@@ -96,20 +95,20 @@ export const JobStatus = ({ job, dismiss }: Installer) => {
             />
         );
     }
-    const close = <Button variant="link" isInline onClick={dismiss}>{_("Dismiss")}</Button>;
+    const close = <AlertActionCloseButton onClose={dismiss} />;
     const installed = apps.length - failures.length;
     return (
         <>
             {failures.map(({ app, error }) =>
                 <Alert
-                    key={app.package} isInline variant="danger" actionLinks={installed === 0 && close}
+                    key={app.package} isInline variant="danger" actionClose={installed === 0 && close}
                     title={cockpit.format(_("$0 was not installed"), app.title)}
                 >
                     <pre className="install-error">{error}</pre>
                 </Alert>)}
             {installed > 0 &&
                 <Alert
-                    isInline variant="success" actionLinks={close}
+                    isInline variant="success" actionClose={close}
                     title={apps.length === 1
                         ? cockpit.format(_("$0 is installed"), apps[0].title)
                         : cockpit.format(cockpit.ngettext("$0 app was updated", "$0 apps were updated", installed), installed)}
@@ -122,7 +121,7 @@ export const JobStatus = ({ job, dismiss }: Installer) => {
 export const UpdateAll = ({ apps, installer }: { apps: StoreApp[] | null, installer: Installer }) => {
     const updates = apps?.filter(app => app.update) ?? [];
     return updates.length > 0 &&
-        <Button isDisabled={installer.busy} onClick={() => installer.install(...updates)}>
+        <Button variant="secondary" isDisabled={installer.busy} onClick={() => installer.install(...updates)}>
             {cockpit.format(_("Update all ($0)"), updates.length)}
         </Button>;
 };
@@ -163,8 +162,8 @@ const Details = ({ app, admin, busy, onInstall, onRemove, onClose }: {
                     {app.update ? _("Update") : _("Install")}
                 </Button>}
             {app.installed &&
-                <Button variant="danger" onClick={onRemove} isDisabled={!admin || busy}>{_("Remove")}</Button>}
-            <Button variant="link" onClick={onClose}>{_("Close")}</Button>
+                <Button variant="secondary" isDanger onClick={onRemove} isDisabled={!admin || busy}>{_("Remove")}</Button>}
+            <Button variant="secondary" onClick={onClose}>{_("Close")}</Button>
         </ModalFooter>
     </Modal>
 );
@@ -228,13 +227,15 @@ export const Store = ({ admin, installer }: { admin: boolean, installer: Install
                     <Toolbar>
                         <ToolbarContent>
                             <ToolbarItem>
-                                <ToggleGroup aria-label={_("Show")}>
+                                <div role="group" aria-label={_("Show")} className="button-row">
                                     {views.map(([id, label]) =>
-                                        <ToggleGroupItem
-                                            key={id} text={label} buttonId={"show-" + id} isSelected={view === id}
-                                            onChange={() => { setView(id); setShown(PAGE) }}
-                                        />)}
-                                </ToggleGroup>
+                                        <Button
+                                            key={id} variant="secondary" isClicked={view === id} aria-pressed={view === id}
+                                            onClick={() => { setView(id); setShown(PAGE) }}
+                                        >
+                                            {label}
+                                        </Button>)}
+                                </div>
                             </ToolbarItem>
                             {admin &&
                                 <ToolbarItem>
@@ -271,24 +272,25 @@ export const Store = ({ admin, installer }: { admin: boolean, installer: Install
                                 <CardHeader>
                                     <div className="store-card-header">
                                         {app.icon && <img className="app-icon" src={app.icon} alt="" loading="lazy" />}
-                                        <CardTitle>{app.title}</CardTitle>
+                                        <div>
+                                            <CardTitle>{app.title}</CardTitle>
+                                            {app.update
+                                                ? <Label color="blue" isCompact>{_("Update available")}</Label>
+                                                : app.installed && <Label color="green" isCompact>{_("Installed")}</Label>}
+                                        </div>
                                     </div>
                                 </CardHeader>
                                 <CardBody>{app.summary}</CardBody>
-                                <CardFooter>
+                                <CardFooter className="button-row">
                                     <Button
                                         variant="secondary" size="sm" onClick={() => setSelected(app)}
                                         aria-label={cockpit.format(_("Details of $0"), app.title)}
                                     >
                                         {_("Details")}
                                     </Button>
-                                    {" "}
-                                    {app.update
-                                        ? <Label color="blue" isCompact>{_("Update available")}</Label>
-                                        : app.installed && <Label color="green" isCompact>{_("Installed")}</Label>}
                                     {admin && app.installed &&
                                         <Button
-                                            variant="link" isDanger size="sm" isDisabled={busy} onClick={() => setRemoving(app)}
+                                            variant="secondary" isDanger size="sm" isDisabled={busy} onClick={() => setRemoving(app)}
                                             aria-label={cockpit.format(_("Remove $0"), app.title)}
                                         >
                                             {_("Remove")}
@@ -297,7 +299,7 @@ export const Store = ({ admin, installer }: { admin: boolean, installer: Install
                             </Card>)}
                     </Gallery>
                     {matches.length > shown &&
-                        <Button variant="link" onClick={() => setShown(shown + PAGE)}>{_("Show more")}</Button>}
+                        <Button variant="secondary" className="show-more" onClick={() => setShown(shown + PAGE)}>{_("Show more")}</Button>}
                 </>}
             {selected &&
                 <Details
