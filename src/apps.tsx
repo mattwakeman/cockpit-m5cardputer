@@ -19,6 +19,7 @@ import { Stack } from "@patternfly/react-core/dist/esm/layouts/Stack/index.js";
 import cockpit from 'cockpit';
 
 import { type InstalledApp, errorText, launchApp, listApps, planRemoval, removeApp, stopApp } from './device';
+import { type Installer, useStoreApps } from './store';
 
 const _ = cockpit.gettext;
 
@@ -66,7 +67,9 @@ const RemoveDialog = ({ app, onClose, onRemoved }: {
     );
 };
 
-export const Apps = ({ admin, busy }: { admin: boolean, busy: boolean }) => {
+export const Apps = ({ admin, installer }: { admin: boolean, installer: Installer }) => {
+    const { busy, install } = installer;
+    const store = useStoreApps(busy);
     const [apps, setApps] = useState<InstalledApp[] | null>(null);
     const [running, setRunning] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
@@ -98,14 +101,20 @@ export const Apps = ({ admin, busy }: { admin: boolean, busy: boolean }) => {
         setPending(false);
     };
 
+    const updateFor = (app: InstalledApp) => store.apps?.find(offer => offer.update && offer.package === app.package);
+
     return (
         <Stack hasGutter>
+            {store.error &&
+                <Alert isInline variant="warning" title={_("Updates could not be checked")}>{store.error}</Alert>}
             {error && <Alert isInline variant="danger" title={_("That did not work")}>{error}</Alert>}
+            {!admin &&
+                <Alert isInline isPlain variant="info" title={_("Turn on administrative access to update or remove apps.")} />}
             {!apps && !error && <Spinner aria-label={_("Loading")} />}
             {apps?.length === 0 && <p>{_("No apps were found in the device's launcher.")}</p>}
             {apps && apps.length > 0 &&
                 <DataList aria-label={_("Installed apps")} isCompact>
-                    {apps.map(app =>
+                    {apps.map(app => [app, updateFor(app)] as const).map(([app, update]) =>
                         <DataListItem key={app.id} id={"app-" + app.id}>
                             <DataListItemRow>
                                 <DataListItemCells
@@ -119,11 +128,19 @@ export const Apps = ({ admin, busy }: { admin: boolean, busy: boolean }) => {
                                             <strong>{app.name}</strong>
                                             {" "}
                                             {running === app.id && <Label color="green" isCompact>{_("Running")}</Label>}
+                                            {" "}
+                                            {update &&
+                                                <Label color="blue" isCompact>
+                                                    {cockpit.format(_("Update to $0"), update.version)}
+                                                </Label>}
+                                            {app.version &&
+                                                <div><small>{cockpit.format(_("Version $0"), app.version)}</small></div>}
                                             {app.comment && <div><small>{app.comment}</small></div>}
                                         </DataListCell>,
                                     ]}
                                 />
                                 <DataListAction
+                                    className="app-actions"
                                     id={"actions-" + app.id} aria-label={_("Actions")} aria-labelledby={"app-" + app.id}
                                 >
                                     {running === app.id
@@ -132,6 +149,10 @@ export const Apps = ({ admin, busy }: { admin: boolean, busy: boolean }) => {
                                             <Button variant="secondary" size="sm" isDisabled={pending} onClick={() => act(() => launchApp(app.id))}>
                                                 {_("Open on device")}
                                             </Button>}
+                                    {admin && update &&
+                                        <Button size="sm" isDisabled={pending || busy} onClick={() => install(update)}>
+                                            {_("Update")}
+                                        </Button>}
                                     {admin && app.removable &&
                                         <Button variant="link" isDanger size="sm" isDisabled={pending || busy} onClick={() => setRemoving(app)}>
                                             {_("Remove")}

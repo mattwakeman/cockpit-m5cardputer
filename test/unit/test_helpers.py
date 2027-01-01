@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 from unittest import mock
 
@@ -170,6 +171,97 @@ class Camera(unittest.TestCase):
         self.assertEqual(self.start("no-such-program").wait(timeout=5), 1)
 
 
+class TimeLapse(DeviceCase):
+    NAME = "2027-01-31_21-45-00"
+    PICTURE = b"\xff\xd8picture\xff\xd9"
+
+    def setUp(self):
+        super().setUp()
+        self.lapse = load("timelapse")
+        self.lapse.BASE = str(self.root)
+        self.lapse.START_TIME = 0.1
+        self.lapse.KEEP_FREE = 0
+        self.state = ""
+        self.calls = []
+        self.lapse.run = self.run_fake
+        which = mock.patch("shutil.which", return_value="/usr/bin/rpicam-still")
+        which.start()
+        self.addCleanup(which.stop)
+
+    def run_fake(self, *args, check=True):
+        self.calls.append(args)
+        return self.state
+
+    def output(self, function, *args):
+        with mock.patch("sys.stdout", new_callable=io.StringIO) as out:
+            function(*args)
+        return json.loads(out.getvalue())
+
+    def add(self, count):
+        self.write(f"{self.NAME}/settings.json", '{"pictures": 9, "width": 64, "height": 48}')
+        for i in range(count):
+            self.write(f"{self.NAME}/{i:05}.jpg", self.PICTURE)
+        self.write(f"{self.NAME}/99999.jpg", b"\xff\xd8cut off")
+
+    def test_start(self):
+        self.state = "ActiveState=inactive\n"
+        with self.assertRaises(SystemExit):  # the camera stopped at once
+            with mock.patch("builtins.open", side_effect=self.open_with_log):
+                self.lapse.start("5", "10", "640", "480")
+        command = next(call for call in self.calls if call[0] == "systemd-run")
+        self.assertEqual(command[command.index("--timelapse") + 1], "5000")
+        self.assertEqual(command[command.index("--timeout") + 1], "52500")
+        self.assertEqual(list(self.root.iterdir()), [])  # nothing is left behind
+
+    def open_with_log(self, path, *args, **kwargs):
+        if str(path).endswith("camera.log"):
+            return io.StringIO("no cameras available")
+        return io.open(path, *args, **kwargs)
+
+    def test_start_refuses(self):
+        for settings in (("0", "10"), ("5", "0"), ("5", "100000")):
+            with self.assertRaises(SystemExit):
+                self.lapse.start(*settings, "640", "480")
+        self.state = f"ActiveState=active\nDescription={self.NAME}\n"
+        with self.assertRaises(SystemExit):
+            self.lapse.start("5", "10", "640", "480")
+        self.assertNotIn("systemd-run", [call[0] for call in self.calls])
+
+    def test_list(self):
+        self.add(2)
+        self.write("other/00000.jpg", b"")
+        result = self.output(self.lapse.list_all)
+        self.assertEqual([(x["name"], x["pictures"], x["planned"]) for x in result["lapses"]], [(self.NAME, 3, 9)])
+
+    def test_zip(self):
+        self.add(2)
+        with zipfile.ZipFile(self.output(self.lapse.pack, self.NAME, "zip")) as archive:
+            self.assertEqual(archive.namelist(), ["00000.jpg", "00001.jpg"])
+
+    def test_avi(self):
+        self.add(3)
+        data = Path(self.output(self.lapse.pack, self.NAME, "avi")).read_bytes()
+        self.assertEqual((data[:4], data[8:12]), (b"RIFF", b"AVI "))
+        self.assertEqual(struct.unpack_from("<I", data, 4)[0], len(data) - 8)
+        movi = data.index(b"movi")
+        index = data.index(b"idx1")
+        self.assertEqual(struct.unpack_from("<I", data, movi - 4)[0], index - movi)
+        offsets = [struct.unpack_from("<I", data, index + 8 + i * 16 + 8)[0] for i in range(3)]
+        for offset in offsets:
+            self.assertEqual(data[movi + offset + 8:][:len(self.PICTURE)], self.PICTURE)
+        self.assertEqual(data.count(self.PICTURE), 3)
+
+    def test_delete(self):
+        self.add(1)
+        other = self.write(f"{self.NAME}/notes.txt", "mine")
+        with self.assertRaises(SystemExit):
+            self.lapse.delete(self.NAME)
+        self.assertEqual(list(other.parent.iterdir()), [other])
+        for name in ("..", "other", ""):
+            with self.assertRaises(SystemExit):
+                self.lapse.delete(name)
+
+
 class Apps(DeviceCase):
     DIRECTORY = "usr/share/APPLaunch"
 
@@ -198,6 +290,7 @@ class Apps(DeviceCase):
                 f"applaunch: {base}/bin/{self.apps.LAUNCHER_BINARY}\n",
             ("dpkg-query", "-S"):
                 f"demo:arm64: {base}/applications/demo.desktop\napplaunch: {base}/applications/home.desktop\n",
+            ("dpkg-query", "-W"): "applaunch 1.0\ndemo 2.1-3\n",
             ("systemctl",): "ActiveState=active\nDescription=demo\n",
         }
         with mock.patch("sys.stdout", new_callable=io.StringIO) as out:
@@ -206,6 +299,7 @@ class Apps(DeviceCase):
         self.assertEqual(result["running"], "demo")
         demo, home = result["apps"]
         self.assertEqual((demo["name"], demo["package"], demo["removable"]), ("Demo", "demo", True))
+        self.assertEqual((demo["version"], home["version"]), ("2.1-3", "1.0"))
         self.assertEqual(demo["icon"], "data:image/png;base64,cG5n")
         self.assertEqual((home["name"], home["package"], home["removable"]), ("Home", "applaunch", False))
 

@@ -18,6 +18,7 @@ import { Progress } from "@patternfly/react-core/dist/esm/components/Progress/in
 import { SearchInput } from "@patternfly/react-core/dist/esm/components/SearchInput/index.js";
 import { Spinner } from "@patternfly/react-core/dist/esm/components/Spinner/index.js";
 import { Stack } from "@patternfly/react-core/dist/esm/layouts/Stack/index.js";
+import { ToggleGroup, ToggleGroupItem } from "@patternfly/react-core/dist/esm/components/ToggleGroup/index.js";
 import {
     Toolbar, ToolbarContent, ToolbarItem
 } from "@patternfly/react-core/dist/esm/components/Toolbar/index.js";
@@ -29,7 +30,8 @@ import { type InstallProgress, type StoreApp, errorText, installApp, listStore }
 const _ = cockpit.gettext;
 
 const PAGE = 48;
-const UPDATES = "\0updates";
+
+type View = "all" | "installed" | "updates";
 
 const STEPS: Record<InstallProgress["step"], string> = {
     download: _("Downloading"),
@@ -111,7 +113,8 @@ const Details = ({ app, admin, busy, onInstall, onClose }: {
                     </div>}
                 <p className="description">{app.description}</p>
                 <small>
-                    {[app.author, cockpit.format(_("Version $0"), app.version), cockpit.format_bytes(app.size), app.license]
+                    {[app.author, cockpit.format(_("Version $0"), app.version),
+                        app.installed && cockpit.format(_("Installed: $0"), app.installed), cockpit.format_bytes(app.size), app.license]
                             .filter(Boolean).join(" · ")}
                 </small>
                 {app.permissions.length > 0 &&
@@ -136,16 +139,11 @@ const Details = ({ app, admin, busy, onInstall, onClose }: {
     </Modal>
 );
 
-export const Store = ({ admin, installer }: { admin: boolean, installer: Installer }) => {
+/* What the store offers and what is installed; reloaded whenever nothing is busy */
+export function useStoreApps(busy: boolean) {
     const [apps, setApps] = useState<StoreApp[] | null>(null);
     const [error, setError] = useState<string | null>(null);
-    const [search, setSearch] = useState("");
-    const [category, setCategory] = useState("");
-    const [shown, setShown] = useState(PAGE);
-    const [selected, setSelected] = useState<StoreApp | null>(null);
-    const { busy, install } = installer;
 
-    // reload when an installation ends
     useEffect(() => {
         if (busy)
             return;
@@ -155,22 +153,40 @@ export const Store = ({ admin, installer }: { admin: boolean, installer: Install
             ex => { if (!closed) setError(errorText(ex)); });
         return () => { closed = true };
     }, [busy]);
+    return { apps, error };
+}
+
+export const Store = ({ admin, installer }: { admin: boolean, installer: Installer }) => {
+    const { busy, install } = installer;
+    const { apps, error } = useStoreApps(busy);
+    const [view, setView] = useState<View>("all");
+    const [search, setSearch] = useState("");
+    const [category, setCategory] = useState("");
+    const [shown, setShown] = useState(PAGE);
+    const [selected, setSelected] = useState<StoreApp | null>(null);
 
     const categories = useMemo(() => [...new Set(apps?.flatMap(app => app.categories))].sort(), [apps]);
     const matches = useMemo(() => {
         const words = search.toLowerCase().split(/\s+/);
         return (apps ?? []).filter(app => {
-            if (category === UPDATES ? !app.update : category && !app.categories.includes(category))
+            if ((view === "installed" && !app.installed) || (view === "updates" && !app.update))
+                return false;
+            if (category && !app.categories.includes(category))
                 return false;
             const text = `${app.title} ${app.summary} ${app.author} ${app.package}`.toLowerCase();
             return words.every(word => text.includes(word));
         });
-    }, [apps, search, category]);
+    }, [apps, view, search, category]);
 
     if (!apps && !error)
         return <Spinner aria-label={_("Loading")} />;
 
-    const updates = apps?.filter(app => app.update).length ?? 0;
+    const count = (test: (app: StoreApp) => unknown) => apps?.filter(test).length ?? 0;
+    const views: [View, string][] = [
+        ["all", _("All")],
+        ["installed", cockpit.format(_("Installed ($0)"), count(app => app.installed))],
+        ["updates", cockpit.format(_("Updates ($0)"), count(app => app.update))],
+    ];
     return (
         <Stack hasGutter>
             {error && <Alert isInline variant="danger" title={_("The store cannot be shown")}>{error}</Alert>}
@@ -178,6 +194,15 @@ export const Store = ({ admin, installer }: { admin: boolean, installer: Install
                 <>
                     <Toolbar>
                         <ToolbarContent>
+                            <ToolbarItem>
+                                <ToggleGroup aria-label={_("Show")}>
+                                    {views.map(([id, label]) =>
+                                        <ToggleGroupItem
+                                            key={id} text={label} buttonId={"show-" + id} isSelected={view === id}
+                                            onChange={() => { setView(id); setShown(PAGE) }}
+                                        />)}
+                                </ToggleGroup>
+                            </ToolbarItem>
                             <ToolbarItem>
                                 <SearchInput
                                     aria-label={_("Search apps")} placeholder={_("Search apps")} value={search}
@@ -191,13 +216,18 @@ export const Store = ({ admin, installer }: { admin: boolean, installer: Install
                                     onChange={(_event, value) => { setCategory(value); setShown(PAGE) }}
                                 >
                                     <FormSelectOption value="" label={_("All categories")} />
-                                    <FormSelectOption value={UPDATES} label={cockpit.format(_("Updates ($0)"), updates)} />
                                     {categories.map(name => <FormSelectOption key={name} value={name} label={name} />)}
                                 </FormSelect>
                             </ToolbarItem>
-                            <ToolbarItem alignSelf="center">{cockpit.format(_("$0 apps"), matches.length)}</ToolbarItem>
+                            <ToolbarItem alignSelf="center">{cockpit.format(cockpit.ngettext("$0 app", "$0 apps", matches.length), matches.length)}</ToolbarItem>
                         </ToolbarContent>
                     </Toolbar>
+                    {matches.length === 0 &&
+                        <p>
+                            {view === "updates" && !search && !category
+                                ? _("Everything installed from the store is up to date.")
+                                : _("No apps match.")}
+                        </p>}
                     <Gallery hasGutter minWidths={{ default: "16rem" }}>
                         {matches.slice(0, shown).map(app =>
                             <Card key={app.package} isCompact>

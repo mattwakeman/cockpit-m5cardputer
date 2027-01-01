@@ -48,6 +48,12 @@ section Launcher
 echo "APPLaunch.service (user): $(systemctl --user is-active APPLaunch.service 2>&1 | head -n 1)"
 echo "desktop entries: $(find /usr/share/APPLaunch/applications -name '*.desktop' 2>/dev/null | wc -l)"
 ls /usr/share/APPLaunch 2>&1
+echo "[apps: file, package, version]"
+for f in /usr/share/APPLaunch/applications/*.desktop; do
+    [ -e "$f" ] || continue
+    p=$(dpkg-query -S "$f" 2>/dev/null | head -n 1 | sed 's/: .*//; s/:.*//')
+    echo "${f##*/} ${p:-(no package)} $([ -n "$p" ] && dpkg-query -W -f='${Version}' "$p" 2>/dev/null)"
+done
 
 section Framebuffers
 found=

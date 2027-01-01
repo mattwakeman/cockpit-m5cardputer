@@ -38,7 +38,7 @@ export const Application = ({ page }: { page: string }) => {
                 <Stack hasGutter>
                     <JobStatus {...installer} />
                     {page === "screen" && !hidden && <Screen />}
-                    {page === "apps" && <Apps admin={admin} busy={busy} />}
+                    {page === "apps" && <Apps admin={admin} installer={{ ...installer, busy }} />}
                     {page === "store" && <Store admin={admin} installer={{ ...installer, busy }} />}
                     {page === "camera" && !hidden && <Camera />}
                     {page === "sensors" && !hidden && <Sensors />}

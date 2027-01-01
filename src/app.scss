@@ -18,6 +18,16 @@
   background: #000;
 }
 
+.duration {
+  flex: none;
+  inline-size: 7rem;
+}
+
+.time-lapse {
+  padding-block-start: var(--pf-t--global--spacer--md);
+  border-block-start: 1px solid var(--pf-t--global--border--color--default);
+}
+
 .app-icon {
   inline-size: 40px;
   block-size: 40px;
@@ -27,6 +37,11 @@
 
 .page-content {
   padding: var(--pf-t--global--spacer--lg);
+}
+
+.app-actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
 }
 
 .store-card-header {
