@@ -104,11 +104,11 @@ export const Apps = ({ admin, installer }: { admin: boolean, installer: Installe
                                                 {_("Open on device")}
                                             </Button>}
                                     {admin && update &&
-                                        <Button size="sm" isDisabled={pending || busy} onClick={() => install(update)}>
+                                        <Button variant="secondary" size="sm" isDisabled={pending || busy} onClick={() => install(update)}>
                                             {_("Update")}
                                         </Button>}
                                     {admin && app.removable &&
-                                        <Button variant="link" isDanger size="sm" isDisabled={pending || busy} onClick={() => setRemoving(app)}>
+                                        <Button variant="secondary" isDanger size="sm" isDisabled={pending || busy} onClick={() => setRemoving(app)}>
                                             {_("Remove")}
                                         </Button>}
                                 </DataListAction>

@@ -180,7 +180,7 @@ export const TimeLapses = ({ size, onStart, onRunning }: {
                                 {_("Save pictures")}
                             </Button>
                             <Button
-                                variant="link" isDanger size="sm" isDisabled={pending !== null}
+                                variant="secondary" isDanger size="sm" isDisabled={pending !== null}
                                 onClick={() => setDeleting(lapse)}
                             >
                                 {_("Delete")}
@@ -204,7 +204,7 @@ export const TimeLapses = ({ size, onStart, onRunning }: {
                         >
                             {_("Delete")}
                         </Button>
-                        <Button variant="link" onClick={() => setDeleting(null)}>{_("Cancel")}</Button>
+                        <Button variant="secondary" onClick={() => setDeleting(null)}>{_("Cancel")}</Button>
                     </ModalFooter>
                 </Modal>}
         </Card>

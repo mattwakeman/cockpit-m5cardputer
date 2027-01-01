@@ -55,7 +55,7 @@ export const RemoveDialog = ({ title, name, onClose, onRemoved }: {
             </ModalBody>
             <ModalFooter>
                 <Button variant="danger" onClick={remove} isDisabled={!plan || busy} isLoading={busy}>{_("Remove")}</Button>
-                <Button variant="link" onClick={onClose} isDisabled={busy}>{_("Cancel")}</Button>
+                <Button variant="secondary" onClick={onClose} isDisabled={busy}>{_("Cancel")}</Button>
             </ModalFooter>
         </Modal>
     );
