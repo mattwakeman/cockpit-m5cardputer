@@ -35,6 +35,14 @@ if it is missing:
 
 Cockpit is then at `https://<device address>:9090`.
 
+## Release
+
+Push a version tag. A workflow then builds the package and publishes it as
+`cockpit-m5cardputer.deb` in a GitHub release:
+
+    git tag 0.1
+    git push origin 0.1
+
 ## License
 
 LGPL-2.1-or-later, like the starter kit this is based on.
