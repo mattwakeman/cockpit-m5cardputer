@@ -1,0 +1,8 @@
+# toplevel (/...); /pkg/ is fetched from the Cockpit repository by make
+/dist/
+/metafile.json
+/node_modules/
+/output/
+/package-lock.json
+/pkg/
+/runtime-npm-modules.txt
