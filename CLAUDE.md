@@ -42,18 +42,27 @@ the layout, building and installing. This file has what the code does not show.
 
 ## Hardware facts
 
-None of these are confirmed on a real device yet. They come from
-[ZeroDesk](https://github.com/richardhxwang/zerodesk) (MIT). When a debug report
-confirms or contradicts one, update the code and this table together.
+The assumptions come from [ZeroDesk](https://github.com/richardhxwang/zerodesk)
+(MIT). "Confirmed" means that a debug report from a real device shows it. When a
+report confirms or contradicts one, update the code and this table together.
 
-| What | Assumed | Used in |
-|---|---|---|
-| Screen | `/dev/fb0`, 320×170, RGB565 (size and format are read from sysfs) | `helpers/screen.py` |
-| Keyboard | input device with `tca8418` in its name | `helpers/screen.py` |
-| Launcher | user unit `APPLaunch.service`, files in `/usr/share/APPLaunch` | `helpers/apps.py` |
-| One app at a time | an app and the launcher cannot share the screen | `helpers/apps.py` |
-| Motion sensors | `bmi270` and `bmm150` through IIO, with the axes in `MOUNTING` | `helpers/sensors.py` |
-| Camera | `rpicam-vid` and `rpicam-still`, mounted upside down | `device.ts`, `helpers/timelapse.py` |
+| What | Assumed | Confirmed | Used in |
+|---|---|---|---|
+| Screen | `/dev/fb0`, 320×170, RGB565 (size and format are read from sysfs) | Yes, except the colour order | `helpers/screen.py` |
+| Keyboard | input device with `tca8418` in its name | Yes, `tca8418c` | `helpers/screen.py` |
+| Launcher | user unit `APPLaunch.service`, files in `/usr/share/APPLaunch`, package `applaunch` | Yes | `helpers/apps.py` |
+| One app at a time | an app and the launcher cannot share the screen | No | `helpers/apps.py` |
+| Motion sensors | `bmi270` and `bmm150` through IIO | Yes | `helpers/sensors.py` |
+| Sensor axes | as in `MOUNTING` | No | `helpers/sensors.py` |
+| Camera | `rpicam-vid` and `rpicam-still` | Yes, with an `imx219` | `device.ts`, `helpers/timelapse.py` |
+| Camera mounting | upside down | No | `device.ts`, `helpers/timelapse.py` |
+
+- The device has 361 MB of memory, and most of it is in use. `/tmp` is in memory on
+  Debian 13, so put large files in `/var/tmp`.
+- The launcher package has an app entry of its own (`zclaw.desktop`), which cannot
+  be removed by itself.
+- The apps that M5Stack installs are mostly not in the store's list, so the store
+  neither shows nor updates them.
 
 ## Testing
 

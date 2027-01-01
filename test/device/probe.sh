@@ -7,9 +7,11 @@ export LC_ALL=C
 PATH=$PATH:/usr/sbin:/sbin
 
 section() { printf '\n== %s\n' "$1"; }
+# nothing may hold up the rest of the report
+limited() { timeout -k 1 "$@"; }
 value() { # label, file
     local v
-    if v=$(tr -d '\0' 2>/dev/null <"$2"); then printf '%s: %s\n' "$1" "$v"
+    if v=$(limited 3 cat "$2" 2>/dev/null | tr -d '\0'; exit "${PIPESTATUS[0]}"); then printf '%s: %s\n' "$1" "$v"
     else printf '%s: unreadable or missing\n' "$1"; fi
 }
 access() { # paths: what the current user may do with each
@@ -30,29 +32,34 @@ echo "kernel: $(uname -r) $(uname -m)"
 grep -E '^(MemTotal|MemAvailable|SwapTotal):' /proc/meminfo
 echo "root free: $(df -h --output=avail / | tail -n 1 | tr -d ' ')"
 echo "groups: $(id -Gn | tr ' ' '\n' | grep -vx "$(id -un)" | tr '\n' ' ')"
-if sudo -n true 2>/dev/null; then echo "sudo without password: yes"
+if limited 5 sudo -n true 2>/dev/null; then echo "sudo without password: yes"
 else echo "sudo without password: no"; fi
 
 section Tools
 for c in python3 rpicam-vid rpicam-still ffmpeg pactl nmcli cockpit-bridge; do
     printf '%s: %s\n' "$c" "$(command -v "$c" || echo missing)"
 done
-python3 --version 2>&1
+limited 5 python3 --version 2>&1
 
 section Packages
-dpkg-query -W -f='${Package} ${Version} ${db:Status-Abbrev}\n' 2>/dev/null |
+limited 20 dpkg-query -W -f='${Package} ${Version} ${db:Status-Abbrev}\n' 2>/dev/null |
     grep -iE 'cockpit|applaunch|cardputer|appstore|zerodesk|^packagekit ' || echo none
-apt-cache policy cockpit 2>/dev/null | grep -E 'Installed|Candidate'
+limited 20 apt-cache policy cockpit 2>/dev/null | grep -E 'Installed|Candidate'
 
 section Launcher
-echo "APPLaunch.service (user): $(systemctl --user is-active APPLaunch.service 2>&1 | head -n 1)"
+echo "APPLaunch.service (user): $(limited 5 systemctl --user is-active APPLaunch.service 2>&1 | head -n 1)"
 echo "desktop entries: $(find /usr/share/APPLaunch/applications -name '*.desktop' 2>/dev/null | wc -l)"
 ls /usr/share/APPLaunch 2>&1
 echo "[apps: file, package, version]"
+owners=$(limited 30 dpkg-query -S '/usr/share/APPLaunch/applications/*.desktop' 2>/dev/null)
+versions=$(limited 20 dpkg-query -W -f='${Package} ${Version}\n' 2>/dev/null)
 for f in /usr/share/APPLaunch/applications/*.desktop; do
     [ -e "$f" ] || continue
-    p=$(dpkg-query -S "$f" 2>/dev/null | head -n 1 | sed 's/: .*//; s/:.*//')
-    echo "${f##*/} ${p:-(no package)} $([ -n "$p" ] && dpkg-query -W -f='${Version}' "$p" 2>/dev/null)"
+    awk -v file="$f" '
+        $NF == file { package = $1; sub(/:.*/, "", package) }
+        $1 == package && NF == 2 && $2 !~ /^\// { version = $2 }
+        END { sub(/.*\//, "", file); print file, package ? package : "(no package)", version }
+    ' <<<"$owners"$'\n'"$versions"
 done
 
 section Framebuffers
@@ -66,7 +73,7 @@ for d in /sys/class/graphics/fb[0-9]*; do
     access "/dev/$n"
     if [ -r "/dev/$n" ]; then
         s=$(date +%s%N)
-        cat "/dev/$n" >/dev/null 2>&1
+        limited 5 cat "/dev/$n" >/dev/null 2>&1
         echo "one full read: $((($(date +%s%N) - s) / 1000)) us (includes starting cat)"
     fi
 done
@@ -81,7 +88,7 @@ done
 
 section Camera
 if command -v rpicam-still >/dev/null; then
-    timeout 20 rpicam-still --list-cameras 2>&1 | grep -vE '^\[' | head -n 20
+    limited 20 rpicam-still --list-cameras 2>&1 | grep -vE '^\[' | head -n 20
 else echo "rpicam-still missing"; fi
 
 section "Sensors (IIO)"

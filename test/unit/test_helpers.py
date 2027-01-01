@@ -84,7 +84,7 @@ class Screen(DeviceCase):
 
     def test_keys_are_written_and_released_at_the_end(self):
         self.add_framebuffer("fb0", 2, 1, 4, b"aaaa")
-        self.write("sys/class/input/event3/device/name", "tca8418\n")
+        self.write("sys/class/input/event3/device/name", "tca8418c\n")
         device = self.write("dev/input/event3", b"")
         process = self.start()
         self.read_message(process)
@@ -324,6 +324,11 @@ class Apps(DeviceCase):
         }
         with self.assertRaisesRegex(SystemExit, "applaunch"):
             self.apps.remove("demo", "demo", "applaunch")
+
+    def test_the_launcher_is_kept_even_if_its_program_is_not_found(self):
+        self.outputs = {("apt-get", "-s"): "Remv applaunch [0.6.111]\n"}
+        with self.assertRaisesRegex(SystemExit, "applaunch"):
+            self.apps.remove("applaunch", "applaunch")
 
     def test_removal_must_match_what_was_confirmed(self):
         self.outputs = {("apt-get", "-s"): "Remv demo [1]\nRemv extra [2]\n"}

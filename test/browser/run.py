@@ -23,6 +23,7 @@ DIST = HERE.parents[1] / "dist"
 PORT = 9110
 APPS = "usr/share/APPLaunch/applications"
 TEST_APP = "cockpit-m5cardputer-testapp"
+BROKEN_APP = "cockpit-m5cardputer-broken"  # the store has another package in its place
 WIDTH, HEIGHT = 320, 170
 
 FILES = {
@@ -30,7 +31,7 @@ FILES = {
     "sys/class/graphics/fb0/bits_per_pixel": "16",
     "sys/class/graphics/fb0/stride": str(WIDTH * 2),
     "sys/class/graphics/fb0/virtual_size": f"{WIDTH},{HEIGHT}",
-    "sys/class/input/event2/device/name": "tca8418",
+    "sys/class/input/event2/device/name": "tca8418c",
     "sys/class/power_supply/bq27220-0/type": "Battery",
     "sys/class/power_supply/bq27220-0/capacity": "76",
     "sys/class/power_supply/bq27220-0/status": "Discharging",
@@ -109,21 +110,23 @@ def make_programs(directory, **files):
         (directory / name).chmod(0o755)
 
 
-def make_package(build, version, deb):
-    """A package that adds an app to the launcher."""
+def make_package(build, version, deb, name=TEST_APP):
+    """A package, which adds an app to the launcher if it is the test app."""
     write(build / "DEBIAN/control",
-          f"Package: {TEST_APP}\nVersion: {version}\nArchitecture: all\nMaintainer: test <noreply@github.com>\n"
+          f"Package: {name}\nVersion: {version}\nArchitecture: all\nMaintainer: test <noreply@github.com>\n"
           "Description: Installed by a test of cockpit-m5cardputer\n")
-    write(build / APPS / "testapp.desktop", "[Desktop Entry]\nType=Application\nName=Test App\nExec=/bin/true\n")
+    if name == TEST_APP:
+        write(build / APPS / "testapp.desktop", "[Desktop Entry]\nType=Application\nName=Test App\nExec=/bin/true\n")
     subprocess.run(["dpkg-deb", "--root-owner-group", "--build", build, deb], check=True, stdout=subprocess.DEVNULL)
 
 
 def make_store(store, build):
-    """A store with one app that can be installed, and one that only fills the list."""
+    """A store with an app that can be installed, and another whose download is broken."""
     store.mkdir()
-    make_package(build, "1", store / "old.deb")
+    make_package(build / "old", "1", store / "old.deb")
+    make_package(build / "broken", "1", store / "old-broken.deb", BROKEN_APP)
     deb = store / "testapp.deb"
-    make_package(build, "2", deb)
+    make_package(build / "new", "2", deb)
 
     def entry(title, package):
         return {
@@ -138,7 +141,7 @@ def make_store(store, build):
             },
         }
     write(store / "registry.json", json.dumps({
-        "apps": [entry("Test App", TEST_APP), entry("Other App", TEST_APP + "-other")],
+        "apps": [entry("Test App", TEST_APP), entry("Broken App", BROKEN_APP)],
     }))
 
 
@@ -210,8 +213,8 @@ def main():
                        XDG_DATA_HOME=str(tmp / "data")))
 
         # in case a failure leaves it installed
-        cleanup.callback(subprocess.run, ["dpkg", "--purge", TEST_APP], capture_output=True)
-        return subprocess.run(["node", HERE / "pages.js", f"http://127.0.0.1:{PORT}", root, tmp / "store/old.deb"], timeout=180).returncode
+        cleanup.callback(subprocess.run, ["dpkg", "--purge", TEST_APP, BROKEN_APP], capture_output=True)
+        return subprocess.run(["node", HERE / "pages.js", f"http://127.0.0.1:{PORT}", root, tmp / "store"], timeout=180).returncode
 
 
 if __name__ == "__main__":
