@@ -8,6 +8,7 @@ the layout, building and installing. This file has what the code does not show.
     make check                            # type check, lint, unit tests, probe syntax
     npm run eslint:fix                    # fix most lint errors
     python3 test/unit/test_helpers.py     # helper tests only, about 2 seconds
+    make check-browser                    # use every page in a real Cockpit, about 20 seconds
     make devel-install                    # once: serve dist/ from a local Cockpit
     make watch                            # rebuild on changes
 
@@ -53,8 +54,14 @@ confirms or contradicts one, update the code and this table together.
 
 - The unit tests build a fake device in a temporary directory. The helpers find it
   through the environment variable `CP0_ROOT`, which exists only for tests.
-- There is no automated browser test in the repository. After changing a page, open
-  it in Cockpit and look at it, in light and dark mode.
+- `test/browser/run.py` starts Cockpit on a simulated device with a fake store, and
+  `pages.js` uses every page in Chromium. It needs root and installs a small package
+  with apt, so run it in a container. Set `CHROMIUM` if the browser is not at
+  `/usr/bin/chromium`.
+- Both suites run on every pull request, in `.github/workflows/test.yml`. The browser
+  test runs on Debian 13, for the same Cockpit version as the device.
+- The browser test does not judge looks. After changing a page, also look at it, in
+  light and dark mode.
 - Say plainly whether something ran on a real device or only on a simulated one.
 
 ## Keep in mind

@@ -30,6 +30,7 @@ The layout follows Cockpit's [starter kit](https://github.com/cockpit-project/st
 | `packaging/debian/` | Metadata for the `.deb` |
 | `test/device/` | The script behind the debug page, which also runs on its own |
 | `test/unit/` | Tests of the helpers against a simulated device |
+| `test/browser/` | Test of all pages in a real Cockpit, on a simulated device |
 | `build.js`, `Makefile` | Build; the result goes to `dist/` |
 | `pkg/lib/` | Cockpit's shared library, fetched by `make` and not committed |
 
@@ -40,6 +41,7 @@ the device:
 
     make          # build into dist/
     make check    # type check, lint and unit tests
+    make check-browser    # test the pages; in a container, see test/browser/run.py
     make deb      # build output/cockpit-m5cardputer_<version>_all.deb
 
 ## Install on the device

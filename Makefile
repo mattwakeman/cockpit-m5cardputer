@@ -42,6 +42,10 @@ check: $(NODE_MODULES_TEST) $(COCKPIT_REPO_STAMP)
 	python3 test/unit/test_helpers.py
 	bash -n test/device/probe.sh
 
+# needs root, Cockpit, Chromium and ffmpeg; see test/browser/run.py
+check-browser: $(DIST_TEST)
+	python3 test/browser/run.py
+
 install: $(DIST_TEST)
 	mkdir -p $(DESTDIR)$(PREFIX)/share/cockpit/$(PACKAGE_NAME)
 	cp -r dist/* $(DESTDIR)$(PREFIX)/share/cockpit/$(PACKAGE_NAME)
@@ -61,4 +65,4 @@ deb: $(NODE_MODULES_TEST) $(COCKPIT_REPO_STAMP)
 	sed 's/@VERSION@/$(VERSION)/' packaging/debian/control.in > "$$root/DEBIAN/control"; \
 	dpkg-deb --root-owner-group --build "$$root" $(DEB)
 
-.PHONY: all watch check install devel-install deb
+.PHONY: all watch check check-browser install devel-install deb

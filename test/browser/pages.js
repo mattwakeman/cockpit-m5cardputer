@@ -1,0 +1,188 @@
+/*
+ * SPDX-License-Identifier: LGPL-2.1-or-later
+ *
+ * Uses each page like a person would. Started by run.py. The steps build on
+ * each other, so the first failure ends the test.
+ */
+
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import process from 'node:process';
+import { setTimeout as sleep } from 'node:timers/promises';
+
+import { chromium } from 'playwright-core';
+
+const [,, url, root] = process.argv;
+const APPS = "/usr/share/APPLaunch/applications";
+
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM || "/usr/bin/chromium" });
+const page = await browser.newPage({ permissions: ["clipboard-read", "clipboard-write"] });
+page.setDefaultTimeout(15000);
+const pageErrors = [];
+page.on("pageerror", error => pageErrors.push(error.message));
+
+let frame;
+const button = name => frame.getByRole("button", { name, exact: true });
+const text = value => frame.getByText(value, { exact: true });
+
+async function open(label, name) {
+    await page.getByRole("navigation").getByRole("link", { name: label, exact: true })
+            .click();
+    frame = page.frameLocator(`iframe[name$="/m5cardputer/${name}"]`);
+}
+
+/* Waits until a condition holds */
+async function until(what, condition) {
+    for (const end = Date.now() + 15000; Date.now() < end; await sleep(100)) {
+        if (await condition())
+            return;
+    }
+    assert.fail("timed out waiting until " + what);
+}
+
+/* Whether a program with this text in its command line runs on the "device" */
+const runs = needle => fs.readdirSync("/proc").some(pid => {
+    try {
+        return /^\d+$/.test(pid) && fs.readFileSync(`/proc/${pid}/cmdline`, "utf8").includes(needle);
+    } catch {
+        return false; // it just ended
+    }
+});
+const SCREEN = "Stream the built-in";
+const SENSORS = "Print sensor";
+const CAMERA = "testsrc2";
+
+/* Waits until a canvas shows two different pictures */
+async function isLive(label) {
+    const canvas = frame.getByRole("img", { name: label });
+    const pixel = () => canvas.evaluate(c => c.toDataURL());
+    const first = await pixel();
+    await until(label + " changes", async () => await pixel() !== first);
+}
+
+/* Key events that reached the keyboard, as "code:down" */
+function keyEvents() {
+    const data = fs.readFileSync(root + "/dev/input/event2");
+    const events = [];
+    for (let i = 0; i < data.length; i += 24) {
+        if (data.readUInt16LE(i + 16) === 1)
+            events.push(data.readUInt16LE(i + 18) + ":" + data.readInt32LE(i + 20));
+    }
+    return events.join(" ");
+}
+
+const steps = {
+    "the live view starts only when asked": async () => {
+        await button("Start live view").waitFor();
+        assert(!runs(SCREEN));
+        await button("Start live view").click();
+        await isLive("Device screen");
+    },
+
+    "keys reach the device only after switching that on": async () => {
+        const screen = frame.getByRole("img", { name: "Device screen" });
+        await screen.click();
+        await page.keyboard.press("KeyB");
+        await frame.getByText("Control with my keyboard").click();
+        await screen.click();
+        await page.keyboard.press("KeyA");
+        await until("the key arrives", () => keyEvents() === "30:1 30:0");
+    },
+
+    "leaving the screen releases held keys and stops the view": async () => {
+        await page.keyboard.down("ShiftLeft");
+        await until("Shift arrives", () => keyEvents().endsWith("42:1"));
+        await open("Apps", "apps");
+        await until("the view stops", () => !runs(SCREEN));
+        // a second release can come from the helper while it exits
+        assert.match(keyEvents(), /^30:1 30:0 42:1 42:0( 42:0)?$/);
+        await page.keyboard.up("ShiftLeft");
+    },
+
+    "apps start and stop": async () => {
+        await text("Demo Game").waitFor();
+        await button("Open on device").click();
+        await text("Running").waitFor();
+        await button("Stop").click();
+        await button("Open on device").waitFor();
+    },
+
+    "sensors are shown": async () => {
+        await open("Sensors", "sensors");
+        await text("76 %").waitFor();
+        await text("48.3 °C").waitFor();
+        await text("90° E").waitFor();
+        for (const name of ["Acceleration", "Rotation", "Magnetic field"])
+            await frame.getByRole("img", { name }).waitFor();
+    },
+
+    "the camera starts only when asked": async () => {
+        await open("Camera", "camera");
+        await button("Start camera").waitFor();
+        assert(!runs(CAMERA));
+        await button("Start camera").click();
+        await isLive("Live camera picture");
+    },
+
+    "an app can be installed from the store": async () => {
+        await open("App store", "store");
+        await button("Details of Test App").click();
+        await button("Install").click();
+        await text("Installed").waitFor();
+        assert(fs.existsSync(APPS + "/testapp.desktop"));
+        // apt installed it into the real system, not into the simulated device
+        fs.symlinkSync(APPS + "/testapp.desktop", root + APPS + "/testapp.desktop");
+    },
+
+    "the new app can be removed": async () => {
+        await open("Apps", "apps");
+        await text("Test App").waitFor();
+        await button("Remove").click();
+        const dialog = frame.getByRole("dialog");
+        await dialog.getByRole("button", { name: "Remove", exact: true }).click();
+        await until("the app is gone", () => !fs.existsSync(APPS + "/testapp.desktop"));
+        fs.unlinkSync(root + APPS + "/testapp.desktop");
+        await dialog.waitFor({ state: "detached" });
+    },
+
+    "pages in the background leave the device alone": async () => {
+        await until("everything stops", () => ![SCREEN, SENSORS, CAMERA].some(runs));
+        await open("Screen", "screen");
+        await button("Start live view").click();
+        await isLive("Device screen");
+        assert.equal(await frame.getByRole("switch").isChecked(), false);
+    },
+
+    "the debug report can be copied": async () => {
+        await open("CardputerZero debug", "debug");
+        await button("Copy report").click();
+        await text("Copied").waitFor();
+        const report = await page.evaluate(() => navigator.clipboard.readText());
+        assert.match(report, /== System[^]*== Controls and buses/);
+    },
+
+    "there were no errors in the browser": () => assert.deepEqual(pageErrors, []),
+};
+
+try {
+    // cockpit-ws may still be starting
+    await until("Cockpit answers", () => fetch(url).then(() => true, () => false));
+    await page.goto(url + "/m5cardputer/screen");
+    frame = page.frameLocator('iframe[name$="/m5cardputer/screen"]');
+
+    for (const [name, step] of Object.entries(steps)) {
+        try {
+            await step();
+            console.log("ok      " + name);
+        } catch (error) {
+            console.log("FAILED  " + name + "\n\n" + error.stack);
+            console.log("\nThe page shows:\n" + await frame.locator("body").innerText()
+                    .catch(() => "nothing"));
+            console.log("\nErrors in the browser:", pageErrors);
+            process.exitCode = 1;
+            break;
+        }
+    }
+} finally {
+    await browser.close();
+}

@@ -1,0 +1,49 @@
+name: test
+on: pull_request
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - run: make check
+
+  browser:
+    runs-on: ubuntu-latest
+    # the CardputerZero's system, with the same Cockpit version
+    container: debian:trixie
+    timeout-minutes: 15
+    steps:
+      - name: Install Cockpit and the browser
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates chromium cockpit-bridge cockpit-system \
+              cockpit-ws dbus ffmpeg git make python3
+
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - run: make
+        env:
+          # the checkout belongs to another user than the container's
+          GIT_CONFIG_COUNT: 1
+          GIT_CONFIG_KEY_0: safe.directory
+          GIT_CONFIG_VALUE_0: '*'
+
+      - run: make check-browser
