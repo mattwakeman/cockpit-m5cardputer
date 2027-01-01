@@ -5,15 +5,18 @@ A [Cockpit](https://cockpit-project.org/) extension for the M5Stack CardputerZer
 | Page | What it does |
 |---|---|
 | Screen | Shows the built-in screen live once you start it. Typing to the device is off until you switch it on. |
-| Apps | Starts, stops and removes installed apps |
-| App store | Searches and installs apps from [cardputer.cc](https://cardputer.cc) |
-| Camera | Shows the camera live once you start it |
+| Apps | Starts, stops, updates and removes installed apps |
+| App store | Searches, installs and updates apps from [cardputer.cc](https://cardputer.cc) |
+| Camera | Shows the camera live once you start it, saves photos to your computer and takes time lapses |
 | Sensors | Battery, temperature, level, compass and live motion charts |
 | CardputerZero debug | Makes a report about the device that you can copy |
 
 The live screen, camera and sensors stop when you leave their page.
-Nothing keeps running after Cockpit is closed, except an app you
-started or an installation in progress.
+Nothing keeps running after Cockpit is closed, except an app or a time lapse
+you started, or an installation in progress.
+
+Time lapses stay on the device, in `~/Pictures/timelapse`, until you delete them.
+The saved video is Motion JPEG in an AVI file. VLC plays it on any system.
 
 **Status:** tested with a simulated device only, not yet on a real
 CardputerZero.

@@ -53,7 +53,7 @@ const runs = needle => fs.readdirSync("/proc").some(pid => {
 });
 const SCREEN = "Stream the built-in";
 const SENSORS = "Print sensor";
-const CAMERA = "testsrc2";
+const CAMERA = "testsrc2"; // only the live picture
 
 /* Waits until a canvas shows two different pictures */
 async function isLive(label) {
@@ -73,6 +73,16 @@ function keyEvents() {
     }
     return events.join(" ");
 }
+
+/* Presses a button that saves a file */
+async function saved(name) {
+    const [download] = await Promise.all([page.waitForEvent("download"), button(name).click()]);
+    return { name: download.suggestedFilename(), path: await download.path() };
+}
+
+/* Format, width, height and number of pictures, after decoding them all */
+const probe = path => execFileSync("ffprobe", ["-loglevel", "error", "-count_frames", "-of", "csv=p=0",
+    "-show_entries", "stream=codec_name,width,height,nb_read_frames", path], { encoding: "utf8" }).trim();
 
 const steps = {
     "the live view starts only when asked": async () => {
@@ -125,6 +135,44 @@ const steps = {
         assert(!runs(CAMERA));
         await button("Start camera").click();
         await isLive("Live camera picture");
+    },
+
+    "a photo can be saved in the chosen size": async () => {
+        await frame.getByLabel("Picture size").selectOption("1280 × 960");
+        await until("the size changes", () => frame.getByRole("img", { name: "Live camera picture" })
+                .evaluate(canvas => canvas.width === 1280)
+                .catch(() => false));
+        const photo = await saved("Save photo");
+        assert.match(photo.name, /^cardputerzero_[-\d]+_[-\d]+\.jpg$/);
+        assert.equal(probe(photo.path), "mjpeg,1280,960,1");
+    },
+
+    "a time lapse runs without the page and can be saved": async () => {
+        await frame.getByLabel("Take a picture every", { exact: true }).fill("0");
+        assert(await button("Start time lapse").isDisabled());
+        await frame.getByLabel("Take a picture every", { exact: true }).fill("1");
+        await frame.getByLabel("For", { exact: true }).fill("3");
+        await frame.getByLabel("For: unit").selectOption("seconds");
+        await frame.getByText("3 pictures at 1280 × 960").waitFor();
+        await button("Start time lapse").click();
+        await button("Stop time lapse").waitFor();
+        assert(await button("Start camera").isDisabled());
+        await open("Apps", "apps");
+        await sleep(4000);
+
+        await open("Camera", "camera");
+        await frame.getByText(/^3 pictures · /).waitFor();
+        const video = await saved("Save video");
+        assert.match(video.name, /^timelapse_.*\.avi$/);
+        assert.equal(probe(video.path), "mjpeg,1280,960,3");
+        const pictures = await saved("Save pictures");
+        assert.equal(fs.readFileSync(pictures.path).subarray(0, 2)
+                .toString(), "PK");
+
+        await button("Delete").click();
+        await frame.getByRole("dialog").getByRole("button", { name: "Delete", exact: true })
+                .click();
+        await button("Save video").waitFor({ state: "detached" });
     },
 
     "an app can be installed from the store": async () => {

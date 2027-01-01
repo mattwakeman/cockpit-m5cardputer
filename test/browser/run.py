@@ -43,12 +43,48 @@ FILES = {
     f"{APPS}/demo.desktop": "[Desktop Entry]\nType=Application\nName=Demo Game\nExec=/opt/demo\n",
 }
 
-# stand-ins for programs that need the real device; {launched} is the app that runs
+# stand-ins for programs that need the real device; {launched} and {lapse} say what runs
 PROGRAMS = {
     # pictures of a realistic size matter: with small ones it always stops when told to
-    "rpicam-vid": "exec ffmpeg -loglevel error -re -f lavfi -i testsrc2=s=640x480:r=15 -c:v mjpeg -q:v 5 -f mjpeg -",
-    "systemd-run": "echo demo > {launched}",
+    "rpicam-vid": """while [ $# -gt 0 ]; do
+    case "$1" in
+    --width) width=$2;;
+    --height) height=$2;;
+    esac
+    shift
+done
+exec ffmpeg -loglevel error -re -f lavfi -i "testsrc2=s=${{width}}x$height:r=15" -c:v mjpeg -q:v 5 -f mjpeg -""",
+    # a picture at once, and then the others
+    "rpicam-still": """while [ $# -gt 0 ]; do
+    case "$1" in
+    --output) output=$2;;
+    --width) width=$2;;
+    --height) height=$2;;
+    --timelapse) interval=$2;;
+    --timeout) count=$(($2 / interval));;
+    esac
+    shift
+done
+exec ffmpeg -loglevel error -re -f lavfi -i "testsrc=s=${{width}}x$height:r=1000/$interval" \\
+    -frames:v $count -start_number 0 "$output\"""",
+    # apps only leave a note; a time lapse runs
+    "systemd-run": """case "$*" in
+*timelapse*)
+    for argument; do
+        case "$argument" in
+        --description=*) echo "${{argument#*=}}" > {lapse};;
+        esac
+    done
+    while [ "${{1#-}}" != "$1" ]; do shift; done
+    "$@" > /dev/null 2>&1 & echo $! > {lapse}.pid;;
+*) echo demo > {launched};;
+esac""",
     "systemctl": """case "$*" in
+*show*timelapse*)
+    if [ -s {lapse}.pid ] && kill -0 $(cat {lapse}.pid) 2> /dev/null; then
+        printf 'ActiveState=active\\nDescription=%s\\n' "$(cat {lapse})"
+    else echo ActiveState=inactive; fi;;
+*stop*timelapse*) kill $(cat {lapse}.pid);;
 *show*) [ -s {launched} ] && printf 'ActiveState=active\\nDescription=demo\\n' || echo ActiveState=inactive;;
 *stop*) : > {launched};;
 esac""",
@@ -67,9 +103,9 @@ def replace(path, number):
     new.replace(path)
 
 
-def make_programs(directory, launched):
+def make_programs(directory, **files):
     for name, script in PROGRAMS.items():
-        write(directory / name, "#!/bin/sh\n" + script.format(launched=launched) + "\n")
+        write(directory / name, "#!/bin/sh\n" + script.format(**files) + "\n")
         (directory / name).chmod(0o755)
 
 
@@ -144,8 +180,9 @@ def main():
         root = tmp / "root"
         for path, text in FILES.items():
             write(root / path, text)
-        make_programs(tmp / "bin", tmp / "launched")
+        make_programs(tmp / "bin", launched=tmp / "launched", lapse=tmp / "lapse")
         make_store(tmp / "store", tmp / "package")
+        (tmp / "home").mkdir()
         (tmp / "data/cockpit").mkdir(parents=True)
         (tmp / "data/cockpit/m5cardputer").symlink_to(DIST)
 
@@ -169,6 +206,7 @@ def main():
               "--local-session=cockpit-bridge",
               env=dict(os.environ, CP0_ROOT=str(root), TEST_STORE=str(tmp / "store"),
                        PATH=f"{tmp / 'bin'}:{os.environ['PATH']}", PYTHONPATH=str(HERE / "stubs"),
+                       HOME=str(tmp / "home"),
                        XDG_DATA_HOME=str(tmp / "data")))
 
         # in case a failure leaves it installed

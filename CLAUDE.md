@@ -8,7 +8,7 @@ the layout, building and installing. This file has what the code does not show.
     make check                            # type check, lint, unit tests, probe syntax
     npm run eslint:fix                    # fix most lint errors
     python3 test/unit/test_helpers.py     # helper tests only, about 2 seconds
-    make check-browser                    # use every page in a real Cockpit, about 20 seconds
+    make check-browser                    # use every page in a real Cockpit, about 30 seconds
     make devel-install                    # once: serve dist/ from a local Cockpit
     make watch                            # rebuild on changes
 
@@ -16,7 +16,8 @@ the layout, building and installing. This file has what the code does not show.
 
 - **Nothing stays on the device.** There is no service or daemon. The page runs
   the scripts in `src/helpers/` through Cockpit's bridge, as text bundled into
-  `index.js`. They use only Python's standard library.
+  `index.js`. They use only Python's standard library. Apps and time lapses outlive
+  the page, as transient user units.
 - **All device access goes through `src/device.ts`.** Components do not call
   `cockpit.spawn` themselves.
 - **One HTML page per menu entry.** `build.js` makes them from `src/index.html`
@@ -29,6 +30,10 @@ the layout, building and installing. This file has what the code does not show.
   view closes.
 - **Camera programs run through `helpers/camera.py`,** because they can ignore
   SIGTERM while nobody reads their output and would keep the camera busy.
+- **Only one program can use the camera.** Wait for the last one to let go before
+  starting another, and do not offer the live picture during a time lapse.
+- **Time lapse videos are not encoded again.** `helpers/timelapse.py` puts the JPEG
+  pictures into an AVI file, which needs no extra software and little CPU time.
 - **Installs are checked.** `helpers/store.py` accepts only known hosts, and
   checks the SHA-256 and the package name before it runs apt. Removal refuses to
   take the launcher or Cockpit with it, and removes only what the user confirmed.
@@ -48,7 +53,7 @@ confirms or contradicts one, update the code and this table together.
 | Launcher | user unit `APPLaunch.service`, files in `/usr/share/APPLaunch` | `helpers/apps.py` |
 | One app at a time | an app and the launcher cannot share the screen | `helpers/apps.py` |
 | Motion sensors | `bmi270` and `bmm150` through IIO, with the axes in `MOUNTING` | `helpers/sensors.py` |
-| Camera | `rpicam-vid`, mounted upside down | `device.ts` |
+| Camera | `rpicam-vid` and `rpicam-still`, mounted upside down | `device.ts`, `helpers/timelapse.py` |
 
 ## Testing
 

@@ -10,6 +10,7 @@ import cameraScript from './helpers/camera.py';
 import screenScript from './helpers/screen.py';
 import sensorsScript from './helpers/sensors.py';
 import storeScript from './helpers/store.py';
+import timelapseScript from './helpers/timelapse.py';
 import probeScript from '../test/device/probe.sh';
 
 const _ = cockpit.gettext;
@@ -211,13 +212,19 @@ function endOfJpeg(data: Uint8Array, from: number): number {
     return -1;
 }
 
-export function openCamera(onPicture: (jpeg: Uint8Array<ArrayBuffer>) => void) {
+export interface PictureSize {
+    width: number;
+    height: number;
+    framerate: number; // of the live picture; the device has to encode each one
+}
+
+export function openCamera(size: PictureSize, onPicture: (jpeg: Uint8Array<ArrayBuffer>) => void) {
     const queue = new ByteQueue();
     let searched = 0;
     // the camera is mounted upside down
     const process = cockpit.spawn(
         ["python3", "-c", cameraScript, "rpicam-vid", "--timeout", "0", "--nopreview", "--verbose", "0", "--codec", "mjpeg",
-            "--width", "640", "--height", "480", "--framerate", "15", "--quality", "75",
+            "--width", String(size.width), "--height", String(size.height), "--framerate", String(size.framerate), "--quality", "75",
             "--rotation", "180", "--flush", "--output", "-"],
         { binary: true, err: "message", environ: ["LIBCAMERA_LOG_LEVELS=*:ERROR"] });
 
@@ -232,4 +239,61 @@ export function openCamera(onPicture: (jpeg: Uint8Array<ArrayBuffer>) => void) {
     });
 
     return { process, close: () => process.close("terminated") };
+}
+
+export interface TimeLapse {
+    name: string;
+    pictures: number;
+    planned: number | null;
+    size: number;
+}
+
+export type TimeLapseFile = "avi" | "zip";
+
+const timelapse = (...args: string[]) => python.spawn(timelapseScript, args, { err: "message" });
+
+export const listTimeLapses = async (): Promise<{ lapses: TimeLapse[], running: string | null }> =>
+    JSON.parse(await timelapse("list"));
+
+export const startTimeLapse = (seconds: number, count: number, { width, height }: PictureSize) =>
+    timelapse("start", ...[seconds, count, width, height].map(String));
+
+export const stopTimeLapse = () => timelapse("stop");
+
+export const deleteTimeLapse = (name: string) => timelapse("delete", name);
+
+/* Returns the path of the file on the device */
+export const packTimeLapse = async (name: string, kind: TimeLapseFile): Promise<string> =>
+    JSON.parse(await timelapse("pack", name, kind));
+
+function download(url: string, name: string) {
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = name;
+    link.click();
+}
+
+export function saveBlob(blob: Blob, name: string) {
+    const url = URL.createObjectURL(blob);
+    download(url, name);
+    // the browser needs the address until it has started to save
+    window.setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+
+/* Lets the browser download a file from the device directly, whatever its size */
+export function downloadFile(path: string) {
+    const name = path.split("/").pop()!;
+    const options = JSON.stringify({
+        payload: "fsread1",
+        binary: "raw",
+        path,
+        max_read_size: -1,
+        external: {
+            "content-disposition": `attachment; filename="${name}"`,
+            "content-type": "application/octet-stream",
+        },
+    });
+    const query = window.btoa(String.fromCharCode(...new TextEncoder().encode(options)));
+    const channel = new URL(cockpit.transport.uri("channel/" + cockpit.transport.csrf_token)).pathname;
+    download(`${channel}?${query}`, name);
 }
