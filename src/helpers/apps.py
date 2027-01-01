@@ -76,6 +76,13 @@ def owners(*patterns):
     return found
 
 
+def versions(packages):
+    if not packages:
+        return {}
+    out = run("dpkg-query", "-W", "-f=${Package} ${Version}\n", "--", *sorted(packages), check=False)
+    return dict(line.split(" ", 1) for line in out.splitlines())
+
+
 def desktop_files():
     return sorted(glob.glob(f"{ROOT}{LAUNCHER_DIR}/applications/*.desktop"))
 
@@ -92,6 +99,7 @@ def unit_state(unit):
 def list_apps():
     files = desktop_files()
     packages = owners(*[path[len(ROOT):] for path in files]) if files else {}
+    package_versions = versions(set(packages.values()))
     protected = protected_packages()
     apps = []
     for path in files:
@@ -106,6 +114,7 @@ def list_apps():
             "terminal": entry.get("Terminal", "").lower() == "true",
             "icon": read_icon(entry.get("Icon")),
             "package": package,
+            "version": package_versions.get(package),
             "removable": package is not None and package not in protected,
         })
     state = unit_state(APP_UNIT)

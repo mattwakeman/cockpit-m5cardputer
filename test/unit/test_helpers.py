@@ -198,6 +198,7 @@ class Apps(DeviceCase):
                 f"applaunch: {base}/bin/{self.apps.LAUNCHER_BINARY}\n",
             ("dpkg-query", "-S"):
                 f"demo:arm64: {base}/applications/demo.desktop\napplaunch: {base}/applications/home.desktop\n",
+            ("dpkg-query", "-W"): "applaunch 1.0\ndemo 2.1-3\n",
             ("systemctl",): "ActiveState=active\nDescription=demo\n",
         }
         with mock.patch("sys.stdout", new_callable=io.StringIO) as out:
@@ -206,6 +207,7 @@ class Apps(DeviceCase):
         self.assertEqual(result["running"], "demo")
         demo, home = result["apps"]
         self.assertEqual((demo["name"], demo["package"], demo["removable"]), ("Demo", "demo", True))
+        self.assertEqual((demo["version"], home["version"]), ("2.1-3", "1.0"))
         self.assertEqual(demo["icon"], "data:image/png;base64,cG5n")
         self.assertEqual((home["name"], home["package"], home["removable"]), ("Home", "applaunch", False))
 

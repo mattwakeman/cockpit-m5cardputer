@@ -21,6 +21,7 @@ export interface InstalledApp {
     terminal: boolean;
     icon: string | null;
     package: string | null;
+    version: string | null;
     removable: boolean;
 }
 

@@ -6,13 +6,14 @@
  */
 
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import process from 'node:process';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 import { chromium } from 'playwright-core';
 
-const [,, url, root] = process.argv;
+const [,, url, root, oldPackage] = process.argv;
 const APPS = "/usr/share/APPLaunch/applications";
 
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM || "/usr/bin/chromium" });
@@ -134,6 +135,31 @@ const steps = {
         assert(fs.existsSync(APPS + "/testapp.desktop"));
         // apt installed it into the real system, not into the simulated device
         fs.symlinkSync(APPS + "/testapp.desktop", root + APPS + "/testapp.desktop");
+    },
+
+    "the store shows what is installed": async () => {
+        await button("Installed (1)").click();
+        await text("1 app").waitFor();
+        await text("Test App").waitFor();
+        await button("Updates (0)").click();
+        await text("Everything installed from the store is up to date.").waitFor();
+    },
+
+    "an old app is offered an update in both places": async () => {
+        await open("Apps", "apps");
+        await text("Version 2").waitFor();
+        execFileSync("dpkg", ["-i", oldPackage], { stdio: "ignore" });
+
+        await open("App store", "store");
+        await button("Updates (1)").click();
+        await text("Update available").waitFor();
+
+        await open("Apps", "apps");
+        await text("Version 1").waitFor();
+        await text("Update to 2").waitFor();
+        await button("Update").click();
+        await text("Version 2").waitFor();
+        await text("Update to 2").waitFor({ state: "detached" });
     },
 
     "the new app can be removed": async () => {

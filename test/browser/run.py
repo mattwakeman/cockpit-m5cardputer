@@ -73,26 +73,37 @@ def make_programs(directory, launched):
         (directory / name).chmod(0o755)
 
 
-def make_store(store, build):
-    """A store with one package, which adds an app to the launcher."""
+def make_package(build, version, deb):
+    """A package that adds an app to the launcher."""
     write(build / "DEBIAN/control",
-          f"Package: {TEST_APP}\nVersion: 1\nArchitecture: all\nMaintainer: test <noreply@github.com>\n"
+          f"Package: {TEST_APP}\nVersion: {version}\nArchitecture: all\nMaintainer: test <noreply@github.com>\n"
           "Description: Installed by a test of cockpit-m5cardputer\n")
     write(build / APPS / "testapp.desktop", "[Desktop Entry]\nType=Application\nName=Test App\nExec=/bin/true\n")
-    store.mkdir()
-    deb = store / "testapp.deb"
     subprocess.run(["dpkg-deb", "--root-owner-group", "--build", build, deb], check=True, stdout=subprocess.DEVNULL)
-    write(store / "registry.json", json.dumps({"apps": [{
-        "title": "Test App",
-        "summary": "An app for testing",
-        "version": "1",
-        "download": {
-            "package": TEST_APP,
-            "url": "https://github.com/CardputerZero/packages/releases/download/test/testapp.deb",
-            "sha256": hashlib.sha256(deb.read_bytes()).hexdigest(),
-            "size": deb.stat().st_size,
-        },
-    }]}))
+
+
+def make_store(store, build):
+    """A store with one app that can be installed, and one that only fills the list."""
+    store.mkdir()
+    make_package(build, "1", store / "old.deb")
+    deb = store / "testapp.deb"
+    make_package(build, "2", deb)
+
+    def entry(title, package):
+        return {
+            "title": title,
+            "summary": "An app for testing",
+            "version": "2",
+            "download": {
+                "package": package,
+                "url": "https://github.com/CardputerZero/packages/releases/download/test/testapp.deb",
+                "sha256": hashlib.sha256(deb.read_bytes()).hexdigest(),
+                "size": deb.stat().st_size,
+            },
+        }
+    write(store / "registry.json", json.dumps({
+        "apps": [entry("Test App", TEST_APP), entry("Other App", TEST_APP + "-other")],
+    }))
 
 
 def animate(root, stop):
@@ -162,7 +173,7 @@ def main():
 
         # in case a failure leaves it installed
         cleanup.callback(subprocess.run, ["dpkg", "--purge", TEST_APP], capture_output=True)
-        return subprocess.run(["node", HERE / "pages.js", f"http://127.0.0.1:{PORT}", root], timeout=180).returncode
+        return subprocess.run(["node", HERE / "pages.js", f"http://127.0.0.1:{PORT}", root, tmp / "store/old.deb"], timeout=180).returncode
 
 
 if __name__ == "__main__":

@@ -29,6 +29,11 @@
   padding: var(--pf-t--global--spacer--lg);
 }
 
+.app-actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
 .store-card-header {
   display: flex;
   align-items: center;
