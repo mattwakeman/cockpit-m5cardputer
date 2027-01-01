@@ -31,7 +31,7 @@ FILES = {
     "sys/class/graphics/fb0/bits_per_pixel": "16",
     "sys/class/graphics/fb0/stride": str(WIDTH * 2),
     "sys/class/graphics/fb0/virtual_size": f"{WIDTH},{HEIGHT}",
-    "sys/class/input/event2/device/name": "tca8418",
+    "sys/class/input/event2/device/name": "tca8418c",
     "sys/class/power_supply/bq27220-0/type": "Battery",
     "sys/class/power_supply/bq27220-0/capacity": "76",
     "sys/class/power_supply/bq27220-0/status": "Discharging",

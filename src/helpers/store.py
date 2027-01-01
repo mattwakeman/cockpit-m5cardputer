@@ -120,7 +120,8 @@ def apt(*args):
 def install(package, url, sha256):
     # clean up the temporary directory if the page is closed while downloading
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))
-    with tempfile.TemporaryDirectory(prefix="cockpit-m5cardputer-") as directory:
+    # not in /tmp, which is in memory on Debian 13: the device has little of it
+    with tempfile.TemporaryDirectory(prefix="cockpit-m5cardputer-", dir="/var/tmp") as directory:
         path = directory + "/package.deb"
         download(url, sha256, path)
         name = subprocess.run(["dpkg-deb", "-f", path, "Package"], text=True, capture_output=True).stdout.strip()

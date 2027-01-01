@@ -19,6 +19,7 @@ ROOT = os.environ.get("CP0_ROOT", "")  # only set by tests
 LAUNCHER_DIR = "/usr/share/APPLaunch"
 LAUNCHER_UNIT = "APPLaunch.service"
 LAUNCHER_BINARY = "M5CardputerZero-APPLaunch"
+LAUNCHER_PACKAGE = "applaunch"
 APP_UNIT = "cockpit-m5cardputer-app.service"
 ICON_TYPES = {".png": "png", ".jpg": "jpeg", ".jpeg": "jpeg", ".svg": "svg+xml", ".webp": "webp"}
 MAX_ICON = 256 * 1024
@@ -88,7 +89,8 @@ def desktop_files():
 
 
 def protected_packages():
-    return set(owners(f"*/{LAUNCHER_BINARY}").values()) | {"cockpit-bridge", "cockpit-ws", "cockpit-m5cardputer"}
+    return set(owners(f"*/{LAUNCHER_BINARY}").values()) | {
+        LAUNCHER_PACKAGE, "cockpit-bridge", "cockpit-ws", "cockpit-m5cardputer"}
 
 
 def unit_state(unit):
