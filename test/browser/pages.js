@@ -40,10 +40,12 @@ async function until(what, condition) {
     assert.fail("timed out waiting until " + what);
 }
 
-/* Whether a program with this text in its command line runs on the "device" */
+/* Whether the "device" runs a program with this text in its command line */
 const runs = needle => fs.readdirSync("/proc").some(pid => {
     try {
-        return /^\d+$/.test(pid) && fs.readFileSync(`/proc/${pid}/cmdline`, "utf8").includes(needle);
+        return /^\d+$/.test(pid) &&
+            fs.readFileSync(`/proc/${pid}/cmdline`, "utf8").includes(needle) &&
+            fs.readFileSync(`/proc/${pid}/environ`, "utf8").includes("CP0_ROOT=" + root);
     } catch {
         return false; // it just ended
     }
