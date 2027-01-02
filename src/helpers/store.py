@@ -13,6 +13,8 @@ import urllib.request
 
 REGISTRY = "https://cardputer.cc/generated/registry.json"
 DOWNLOADS = "https://github.com/CardputerZero/packages/releases/download/"
+EXTENSION = "cockpit-m5cardputer"  # this one; its newest build is in its repository
+EXTENSION_FILES = "https://raw.githubusercontent.com/mattwakeman/cockpit-m5cardputer/main/download/"
 IMAGES = "https://raw.githubusercontent.com/"
 MAX_REGISTRY = 32 * 1024 * 1024
 MAX_PACKAGE = 512 * 1024 * 1024
@@ -70,6 +72,21 @@ def list_store():
     print(json.dumps(apps))
 
 
+def check_extension():
+    with urllib.request.urlopen(EXTENSION_FILES + "version.json", timeout=TIMEOUT) as response:
+        newest = json.loads(response.read(64 * 1024))
+    version, sha256 = str(newest["version"]), str(newest["sha256"])
+    have = installed_packages().get(EXTENSION)
+    print(json.dumps({
+        "package": EXTENSION,
+        "installed": have,
+        "version": version,
+        "url": f"{EXTENSION_FILES}{EXTENSION}.deb",
+        "sha256": sha256,
+        "update": bool(have and is_older(have, version)),
+    }))
+
+
 def report(step, percent=None):
     # the page may be gone; the installation still has to finish
     with contextlib.suppress(OSError):
@@ -77,7 +94,7 @@ def report(step, percent=None):
 
 
 def download(url, sha256, path):
-    if not url.startswith(DOWNLOADS):
+    if not url.startswith(DOWNLOADS) and url != f"{EXTENSION_FILES}{EXTENSION}.deb":
         sys.exit("This package is not from the official store")
     digest = hashlib.sha256()
     done = 0
@@ -95,7 +112,7 @@ def download(url, sha256, path):
                 report("download", percent)
                 last = percent
     if digest.hexdigest() != sha256.lower():
-        sys.exit("The package does not match the store's checksum, so it was not installed")
+        sys.exit("The package does not match its checksum, so it was not installed. If it is new, try again in a few minutes")
 
 
 def apt(*args):
@@ -144,9 +161,9 @@ def install(package, url, sha256):
 
 def main(action, *args):
     try:
-        {"list": list_store, "install": install}[action](*args)
+        {"list": list_store, "install": install, "extension": check_extension}[action](*args)
     except OSError as e:
-        sys.exit(f"The store could not be reached: {e}")
+        sys.exit(f"The download site could not be reached: {e}")
 
 
 if __name__ == "__main__":

@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
 """Run pages.js against dist/ in a real Cockpit, on a simulated CardputerZero.
 
-Needs root, and installs and removes a small test package with apt, so use a
-container or another machine that does not matter.
+Needs root. It installs and removes small test packages with apt, one of them in
+place of this extension if that is installed, so use a container or another machine that does not matter.
 """
 
 import contextlib
@@ -23,6 +23,7 @@ DIST = HERE.parents[1] / "dist"
 PORT = 9110
 APPS = "usr/share/APPLaunch/applications"
 TEST_APP = "cockpit-m5cardputer-testapp"
+EXTENSION = "cockpit-m5cardputer"
 BROKEN_APP = "cockpit-m5cardputer-broken"  # the store has another package in its place
 WIDTH, HEIGHT = 320, 170
 
@@ -41,10 +42,14 @@ FILES = {
     "sys/bus/iio/devices/iio:device0/in_anglvel_scale": "0.001",
     "sys/bus/iio/devices/iio:device1/name": "bmm150",
     "sys/bus/iio/devices/iio:device1/in_magn_scale": "0.00001",
+    "sys/class/backlight/backlight/brightness": "50",
+    "sys/class/backlight/backlight/max_brightness": "100",
+    "sys/class/leds/grove_5v_out/brightness": "1",
+    "sys/class/leds/ext_5v_out/brightness": "0",
     f"{APPS}/demo.desktop": "[Desktop Entry]\nType=Application\nName=Demo Game\nExec=/opt/demo\n",
 }
 
-# stand-ins for programs that need the real device; {launched} and {lapse} say what runs
+# stand-ins for programs that need the real device; {launched} and {lapse} say what runs, {sound} holds the volume
 PROGRAMS = {
     # pictures of a realistic size matter: with small ones it always stops when told to
     "rpicam-vid": """while [ $# -gt 0 ]; do
@@ -85,9 +90,15 @@ esac""",
     if [ -s {lapse}.pid ] && kill -0 $(cat {lapse}.pid) 2> /dev/null; then
         printf 'ActiveState=active\\nDescription=%s\\n' "$(cat {lapse})"
     else echo ActiveState=inactive; fi;;
+*restart*) : > {launched}.restarted;;
 *stop*timelapse*) kill $(cat {lapse}.pid);;
 *show*) [ -s {launched} ] && printf 'ActiveState=active\\nDescription=demo\\n' || echo ActiveState=inactive;;
 *stop*) : > {launched};;
+esac""",
+    "pactl": """case "$1" in
+get-sink-volume) echo "Volume: front-left: 26214 /  $(cat {sound} || echo 40%) / -23.88 dB";;
+get-sink-mute) echo "Mute: no";;
+set-sink-volume) echo "$3" > {sound};;
 esac""",
 }
 
@@ -127,6 +138,12 @@ def make_store(store, build):
     make_package(build / "broken", "1", store / "old-broken.deb", BROKEN_APP)
     deb = store / "testapp.deb"
     make_package(build / "new", "2", deb)
+
+    make_package(build / "extension1", "0~git1", store / "old-extension.deb", EXTENSION)
+    newest = store / f"{EXTENSION}.deb"
+    make_package(build / "extension2", "0~git2", newest, EXTENSION)
+    write(store / "version.json", json.dumps({
+        "version": "0~git2", "sha256": hashlib.sha256(newest.read_bytes()).hexdigest()}))
 
     def entry(title, package):
         return {
@@ -183,7 +200,7 @@ def main():
         root = tmp / "root"
         for path, text in FILES.items():
             write(root / path, text)
-        make_programs(tmp / "bin", launched=tmp / "launched", lapse=tmp / "lapse")
+        make_programs(tmp / "bin", launched=tmp / "launched", lapse=tmp / "lapse", sound=tmp / "sound")
         make_store(tmp / "store", tmp / "package")
         (tmp / "home").mkdir()
         (tmp / "data/cockpit").mkdir(parents=True)
@@ -213,7 +230,7 @@ def main():
                        XDG_DATA_HOME=str(tmp / "data")))
 
         # in case a failure leaves it installed
-        cleanup.callback(subprocess.run, ["dpkg", "--purge", TEST_APP, BROKEN_APP], capture_output=True)
+        cleanup.callback(subprocess.run, ["dpkg", "--purge", TEST_APP, BROKEN_APP, EXTENSION], capture_output=True)
         return subprocess.run(["node", HERE / "pages.js", f"http://127.0.0.1:{PORT}", root, tmp / "store"], timeout=180).returncode
 
 

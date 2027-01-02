@@ -40,6 +40,9 @@ the layout, building and installing. This file has what the code does not show.
 - **Installs are checked.** `helpers/store.py` accepts only known hosts, and
   checks the SHA-256 and the package name before it runs apt. Removal refuses to
   take the launcher or Cockpit with it, and removes only what the user confirmed.
+- **The extension updates from `main`.** Device controls compares the installed version
+  with `download/version.json` on `main`, so merging a new build offers it to everyone.
+  Versions come from the commit time and must only go up.
 - **Support Cockpit 337,** the version in Debian 13. `pkg/lib` is pinned to a newer
   commit in the `Makefile`, so check that a new API also exists in 337.
 
@@ -59,6 +62,9 @@ report confirms or contradicts one, update the code and this table together.
 | Sensor axes | as in `MOUNTING` | No | `helpers/sensors.py` |
 | Camera | `rpicam-vid` and `rpicam-still` | Yes, with an `imx219` | `device.ts`, `helpers/timelapse.py` |
 | Camera mounting | upside down | Yes | `device.ts`, `helpers/timelapse.py` |
+| Screen brightness | first entry in `/sys/class/backlight`; the `video` group can write it | Yes, except its effect | `helpers/controls.py` |
+| 5 V outputs | LEDs `grove_5v_out` and `ext_5v_out`, where 0 is off; the `gpio` group can write them | Yes, except their effect | `helpers/controls.py` |
+| Volume | `pactl` and the default sink | Only that `pactl` exists | `helpers/controls.py` |
 
 - The device has 361 MB of memory, and most of it is in use. `/tmp` is in memory on
   Debian 13, so put large files in `/var/tmp`.
@@ -88,7 +94,8 @@ report confirms or contradicts one, update the code and this table together.
   not move it. It must stay read-only and must not print user names, the host name,
   Wi-Fi names, addresses or serial numbers.
 - `download/cockpit-m5cardputer.deb` is a committed build that the README links to.
-  Rebuild it when `src/` changes; README, "Update the download".
+  Commit changes in `src/`, run `make download` and commit its result. A unit test
+  checks that the package and `download/version.json` match.
 - Images may only come from the hosts in `content-security-policy` in the manifest.
 - The chart colours in `app.scss` were checked for colour blindness on both
   backgrounds. Check again before changing them.

@@ -354,6 +354,64 @@ class Apps(DeviceCase):
         self.assertFalse([call for call in self.calls if "-y" in call])
 
 
+class Controls(DeviceCase):
+    def setUp(self):
+        super().setUp()
+        self.light = self.write("sys/class/backlight/backlight/brightness", "128")
+        self.write("sys/class/backlight/backlight/max_brightness", "255")
+        self.grove = self.write("sys/class/leds/grove_5v_out/brightness", "1")
+        self.controls = load("controls", self.root)
+        self.calls = []
+        self.controls.run = self.run_fake
+
+    def run_fake(self, *args):
+        self.calls.append(args)
+        return {"get-sink-volume": "Volume: front-left: 26214 /  40% / -23.88 dB,   front-right: 26214 /  40%\n",
+                "get-sink-mute": "Mute: yes\n"}.get(args[1], "")
+
+    def act(self, *args):
+        with mock.patch("sys.stdout", new_callable=io.StringIO) as out:
+            self.controls.main(*args)
+        return json.loads(out.getvalue())
+
+    def test_read(self):
+        self.assertEqual(self.act("read"), {
+            "brightness": 50, "outputs": {"grove_5v_out": True}, "volume": {"percent": 40, "muted": True}})
+
+    def test_read_without_sound(self):
+        self.controls.run = mock.Mock(side_effect=SystemExit("no server"))
+        self.assertIsNone(self.act("read")["volume"])
+
+    def test_brightness_never_goes_dark(self):
+        self.assertEqual(self.act("brightness", "100")["brightness"], 100)
+        self.assertEqual(self.light.read_text(), "255")
+        self.act("brightness", "0")
+        self.assertEqual(self.light.read_text(), "13")
+
+    def test_outputs(self):
+        self.assertFalse(self.act("output", "grove_5v_out", "off")["outputs"]["grove_5v_out"])
+        self.assertEqual(self.grove.read_text(), "0")
+        self.act("output", "grove_5v_out", "on")
+        self.assertEqual(self.grove.read_text(), "1")
+        with self.assertRaises(SystemExit):
+            self.act("output", "../backlight", "off")
+
+    def test_volume_is_limited(self):
+        self.act("volume", "400")
+        self.assertEqual(self.calls[0][-1], "100%")
+
+
+class Download(unittest.TestCase):
+    def test_version_file_matches_the_package(self):
+        """If this fails, run `make download`."""
+        directory = Path(__file__).resolve().parents[2] / "download"
+        about = json.loads((directory / "version.json").read_text())
+        deb = directory / "cockpit-m5cardputer.deb"
+        self.assertEqual(about["sha256"], hashlib.sha256(deb.read_bytes()).hexdigest())
+        version = subprocess.run(["dpkg-deb", "-f", deb, "Version"], text=True, capture_output=True, check=True).stdout
+        self.assertEqual(about["version"], version.strip())
+
+
 class Store(unittest.TestCase):
     def setUp(self):
         self.store = load("store")
@@ -370,6 +428,20 @@ class Store(unittest.TestCase):
     def test_other_download_hosts_are_left_out(self):
         self.app["download"]["url"] = "https://example.com/demo.deb"
         self.assertIsNone(self.store.convert(self.app, {}))
+
+    def test_extension(self):
+        newest = io.BytesIO(b'{"version": "0~git20", "sha256": "abc"}')
+        with mock.patch.object(self.store.urllib.request, "urlopen", lambda *_, **__: newest), \
+             mock.patch.object(self.store, "installed_packages", lambda: {"cockpit-m5cardputer": "0~git3"}), \
+             mock.patch("sys.stdout", new_callable=io.StringIO) as out:
+            self.store.check_extension()
+        result = json.loads(out.getvalue())
+        self.assertEqual((result["installed"], result["version"], result["update"]), ("0~git3", "0~git20", True))
+
+    def test_only_known_downloads(self):
+        for url in ("https://example.com/x.deb", self.store.EXTENSION_FILES + "other.deb"):
+            with self.assertRaisesRegex(SystemExit, "official"):
+                self.store.download(url, "0" * 64, "/nonexistent")
 
     def test_checksum(self):
         class Response(io.BytesIO):

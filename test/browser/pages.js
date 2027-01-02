@@ -92,6 +92,9 @@ const steps = {
         assert(!runs(SCREEN));
         await button("Start live view").click();
         await isLive("Device screen");
+        const picture = await saved("Save screenshot");
+        assert.match(picture.name, /^cardputerzero-screen_.*\.png$/);
+        assert.equal(probe(picture.path), "png,320,170,1");
     },
 
     "keys reach the device only after switching that on": async () => {
@@ -252,6 +255,30 @@ const steps = {
         await button("Update all (1)").waitFor();
     },
 
+    "the device can be controlled": async () => {
+        const value = path => fs.readFileSync(`${root}/sys/class/${path}/brightness`, "utf8");
+        const sound = root + "/../sound";
+        await open("Device controls", "controls");
+        await frame.getByRole("slider", { name: "Screen brightness" }).press("ArrowRight");
+        await until("the screen is brighter", () => value("backlight/backlight") === "55");
+        await frame.getByRole("slider", { name: "Volume" }).press("ArrowLeft");
+        await until("it is quieter", () => fs.existsSync(sound) && fs.readFileSync(sound, "utf8") === "35%\n");
+
+        // cutting the power needs a confirmation
+        const output = text("Grove port");
+        await output.click();
+        await button("Cancel").click();
+        assert.equal(value("leds/grove_5v_out"), "1");
+        await output.click();
+        await button("Turn off").click();
+        await until("the output is off", () => value("leds/grove_5v_out") === "0");
+        await output.click();
+        await until("the output is on", () => value("leds/grove_5v_out") === "1");
+
+        await button("Restart launcher").click();
+        await until("the launcher restarts", () => fs.existsSync(root + "/../launched.restarted"));
+    },
+
     "pages in the background leave the device alone": async () => {
         await until("everything stops", () => ![SCREEN, SENSORS, CAMERA].some(runs));
         await open("Screen", "screen");
@@ -285,6 +312,17 @@ const steps = {
     },
 
     "there were no errors in the browser": () => assert.deepEqual(pageErrors, []),
+
+    // last, because Cockpit cannot continue a --local-session after the page is reloaded
+    "the extension can update itself": async () => {
+        await open("Apps", "apps");
+        installOld("old-extension");
+        await open("Device controls", "controls");
+        await text("Version 0~git2 is available.").waitFor();
+        await button("Update").click();
+        await text("This is the latest version.").waitFor();
+        await Promise.all([page.waitForEvent("load"), button("Reload page").click()]);
+    }
 };
 
 try {

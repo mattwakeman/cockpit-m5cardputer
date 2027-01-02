@@ -7,6 +7,7 @@ import * as python from 'python';
 
 import appsScript from './helpers/apps.py';
 import cameraScript from './helpers/camera.py';
+import controlsScript from './helpers/controls.py';
 import screenScript from './helpers/screen.py';
 import sensorsScript from './helpers/sensors.py';
 import storeScript from './helpers/store.py';
@@ -43,6 +44,21 @@ export interface StoreApp {
     permissions: string[];
     installed: string | null;
     update: boolean;
+}
+
+/* What installing a package needs */
+export type Installable = Pick<StoreApp, "package" | "title" | "url" | "sha256">;
+
+export interface ExtensionUpdate extends Omit<Installable, "title"> {
+    installed: string | null;
+    version: string;
+    update: boolean;
+}
+
+export interface Controls {
+    brightness: number | null; // percent
+    outputs: Record<string, boolean>;
+    volume: { percent: number, muted: boolean } | null;
 }
 
 export interface InstallProgress {
@@ -104,9 +120,16 @@ export const removeApp = (name: string, plan: string[]) =>
 export const listStore = async (): Promise<StoreApp[]> =>
     JSON.parse(await python.spawn(storeScript, ["list"], { err: "message" }));
 
-export const installApp = (app: StoreApp, onProgress: (progress: InstallProgress) => void) =>
+export const installApp = (app: Installable, onProgress: (progress: InstallProgress) => void) =>
     python.spawn(storeScript, ["install", app.package, app.url, app.sha256], { err: "message", superuser: "require" })
             .stream(byLine(line => onProgress(JSON.parse(line))));
+
+export const checkExtension = async (): Promise<ExtensionUpdate> =>
+    JSON.parse(await python.spawn(storeScript, ["extension"], { err: "message" }));
+
+/* Changes a setting, or only reads with "read"; returns the new state */
+export const changeControl = async (...action: string[]): Promise<Controls> =>
+    JSON.parse(await python.spawn(controlsScript, action, { err: "message" }));
 
 export const watchSensors = (onReading: (reading: Reading) => void) =>
     python.spawn(sensorsScript, [], { err: "message" })
@@ -275,6 +298,15 @@ function download(url: string, name: string) {
     link.href = url;
     link.download = name;
     link.click();
+}
+
+/* Local time, in a form that sorts well and is allowed in file names */
+export function timestamp(): string {
+    const now = new Date();
+    return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString()
+            .slice(0, 19)
+            .replace("T", "_")
+            .replace(/:/g, "-");
 }
 
 export function saveBlob(blob: Blob, name: string) {

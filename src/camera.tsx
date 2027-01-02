@@ -11,7 +11,7 @@ import { Stack } from "@patternfly/react-core/dist/esm/layouts/Stack/index.js";
 
 import cockpit from 'cockpit';
 
-import { type PictureSize, errorText, openCamera, saveBlob } from './device';
+import { type PictureSize, errorText, openCamera, saveBlob, timestamp } from './device';
 import { TimeLapses } from './timelapse';
 
 const _ = cockpit.gettext;
@@ -22,15 +22,6 @@ const SIZES: PictureSize[] = [
     { width: 1920, height: 1080, framerate: 5 },
 ];
 const CAMERA_STOP_TIME = 2000; // ms, a bit more than helpers/camera.py can take
-
-/* Local time, in a form that sorts well and is allowed in file names */
-function timestamp(): string {
-    const now = new Date();
-    return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString()
-            .slice(0, 19)
-            .replace("T", "_")
-            .replace(/:/g, "-");
-}
 
 function explain(error: unknown): string {
     const text = errorText(error);

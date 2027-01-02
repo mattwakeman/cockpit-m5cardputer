@@ -4,11 +4,12 @@ A [Cockpit](https://cockpit-project.org/) extension for the M5Stack CardputerZer
 
 | Page | What it does |
 |---|---|
-| Screen | Shows the built-in screen live once you start it. Typing to the device is off until you switch it on. |
+| Screen | Shows the built-in screen live once you start it. Typing to the device is off until you switch it on. Saves screenshots. |
 | Apps | Starts, stops, updates and removes installed apps |
 | App store | Searches, installs, updates and removes apps from [cardputer.cc](https://cardputer.cc) |
 | Camera | Shows the camera live once you start it, saves photos to your computer and takes time lapses |
 | Sensors | Battery, temperature, level, compass and live motion charts |
+| Device controls | Screen brightness, volume, the 5 V outputs, a restart of the launcher and updates of this extension |
 | CardputerZero debug | Makes a report about the device that you can copy |
 
 The live screen, camera and sensors stop when you leave their page.
@@ -18,8 +19,8 @@ you started, or an installation in progress.
 Time lapses stay on the device, in `~/Pictures/timelapse`, until you delete them.
 The saved video is Motion JPEG in an AVI file. VLC plays it on any system.
 
-**Status:** tested with a simulated device only, not yet on a real
-CardputerZero.
+**Status:** the app store, the camera picture and the debug report have been
+checked on a real CardputerZero. The rest has only run on a simulated device.
 
 ## Layout
 
@@ -29,7 +30,7 @@ The layout follows Cockpit's [starter kit](https://github.com/cockpit-project/st
 |---|---|
 | `src/` | The extension: `manifest.json`, `index.html` (the template of all pages) and the React code |
 | `src/helpers/` | Python scripts that the page runs on the device |
-| `download/` | The latest built `.deb`, for direct download |
+| `download/` | The latest built `.deb`, for direct download and for updates |
 | `packaging/debian/` | Metadata for the `.deb` |
 | `test/device/` | The script behind the debug page, which also runs on its own |
 | `test/unit/` | Tests of the helpers against a simulated device |
@@ -59,7 +60,7 @@ missing:
 Cockpit is then at `https://<device address>:9090`. Log in as the user that the
 device's launcher runs as, because apps are started for that user.
 
-To update, run the same commands again. To remove the extension:
+To update, use Device controls, or run the same commands again. To remove the extension:
 
     sudo apt remove cockpit-m5cardputer
 
@@ -78,8 +79,10 @@ To update, run the same commands again. To remove the extension:
 After a change in `src/`, commit it, then rebuild the package that the install
 command fetches:
 
-    make deb
-    cp output/cockpit-m5cardputer_<version>_all.deb download/cockpit-m5cardputer.deb
+    make download
+
+It also writes `download/version.json`, which tells installed copies about the update.
+Commit both files together.
 
 ## Release
 

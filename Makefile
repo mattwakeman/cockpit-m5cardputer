@@ -3,7 +3,7 @@ PACKAGE_NAME := $(shell awk '/"name":/ {gsub(/[",]/, "", $$2); print $$2; exit}'
 DEB_NAME := cockpit-$(PACKAGE_NAME)
 # releases are tagged with plain versions such as 1 or 1.2
 VERSION := $(shell git describe --tags 2>/dev/null | tr '-' '.' | grep . || echo "0~git$$(git show --no-patch --format=%ct)")
-DEB := output/$(DEB_NAME)_$(VERSION)_all.deb
+DEB = output/$(DEB_NAME)_$(VERSION)_all.deb
 PREFIX ?= /usr/local
 # stamp file to check for node_modules/
 NODE_MODULES_TEST = package-lock.json
@@ -65,4 +65,10 @@ deb: $(NODE_MODULES_TEST) $(COCKPIT_REPO_STAMP)
 	sed 's/@VERSION@/$(VERSION)/' packaging/debian/control.in > "$$root/DEBIAN/control"; \
 	dpkg-deb --root-owner-group --build "$$root" $(DEB)
 
-.PHONY: all watch check check-browser install devel-install deb
+# the build that the README links to and that installed copies update to
+download: VERSION := 0~git$(shell git show --no-patch --format=%ct)
+download: deb
+	cp $(DEB) download/$(DEB_NAME).deb
+	printf '{"version": "%s", "sha256": "%s"}\n' '$(VERSION)' "$$(sha256sum < $(DEB) | cut -d' ' -f1)" > download/version.json
+
+.PHONY: all watch check check-browser install devel-install deb download

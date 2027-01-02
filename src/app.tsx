@@ -12,6 +12,7 @@ import { superuser } from 'superuser';
 
 import { Apps } from './apps';
 import { Camera } from './camera';
+import { DeviceControls } from './controls';
 import { Debug } from './debug';
 import { Screen } from './screen';
 import { Sensors } from './sensors';
@@ -42,6 +43,7 @@ export const Application = ({ page }: { page: string }) => {
                     {page === "store" && <Store admin={admin} installer={{ ...installer, busy }} />}
                     {page === "camera" && !hidden && <Camera />}
                     {page === "sensors" && !hidden && <Sensors />}
+                    {page === "controls" && !hidden && <DeviceControls admin={admin} installer={installer} />}
                     {page === "debug" && <Debug />}
                 </Stack>
             </PageSection>
