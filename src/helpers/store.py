@@ -13,8 +13,10 @@ import urllib.request
 
 REGISTRY = "https://cardputer.cc/generated/registry.json"
 DOWNLOADS = "https://github.com/CardputerZero/packages/releases/download/"
-EXTENSION = "cockpit-m5cardputer"  # this one; its newest build is in its repository
-EXTENSION_FILES = "https://raw.githubusercontent.com/mattwakeman/cockpit-m5cardputer/main/download/"
+EXTENSION = "cockpit-m5cardputer"  # this one
+# its releases, and its builds between them, whose versions are lower than any release
+EXTENSION_FILES = ("https://mattwakeman.github.io/cockpit-m5cardputer/",
+                   "https://raw.githubusercontent.com/mattwakeman/cockpit-m5cardputer/main/download/")
 IMAGES = "https://raw.githubusercontent.com/"
 MAX_REGISTRY = 32 * 1024 * 1024
 MAX_PACKAGE = 512 * 1024 * 1024
@@ -73,17 +75,25 @@ def list_store():
 
 
 def check_extension():
-    with urllib.request.urlopen(EXTENSION_FILES + "version.json", timeout=TIMEOUT) as response:
-        newest = json.loads(response.read(64 * 1024))
-    version, sha256 = str(newest["version"]), str(newest["sha256"])
+    newest = None
+    error = None
+    for base in EXTENSION_FILES:
+        try:
+            with urllib.request.urlopen(base + "version.json", timeout=TIMEOUT) as response:
+                found = json.loads(response.read(64 * 1024))
+        except OSError as e:  # one is enough; there may be no release yet
+            error = e
+            continue
+        if not newest or is_older(newest["version"], found["version"]):
+            newest = {"version": found["version"], "sha256": found["sha256"], "url": f"{base}{EXTENSION}.deb"}
+    if not newest:
+        raise error
     have = installed_packages().get(EXTENSION)
     print(json.dumps({
+        **newest,
         "package": EXTENSION,
         "installed": have,
-        "version": version,
-        "url": f"{EXTENSION_FILES}{EXTENSION}.deb",
-        "sha256": sha256,
-        "update": bool(have and is_older(have, version)),
+        "update": bool(have and is_older(have, newest["version"])),
     }))
 
 
@@ -94,7 +104,7 @@ def report(step, percent=None):
 
 
 def download(url, sha256, path):
-    if not url.startswith(DOWNLOADS) and url != f"{EXTENSION_FILES}{EXTENSION}.deb":
+    if not url.startswith(DOWNLOADS) and url not in [f"{base}{EXTENSION}.deb" for base in EXTENSION_FILES]:
         sys.exit("This package is not from the official store")
     digest = hashlib.sha256()
     done = 0

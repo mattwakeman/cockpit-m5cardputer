@@ -429,17 +429,31 @@ class Store(unittest.TestCase):
         self.app["download"]["url"] = "https://example.com/demo.deb"
         self.assertIsNone(self.store.convert(self.app, {}))
 
-    def test_extension(self):
-        newest = io.BytesIO(b'{"version": "0~git20", "sha256": "abc"}')
-        with mock.patch.object(self.store.urllib.request, "urlopen", lambda *_, **__: newest), \
-             mock.patch.object(self.store, "installed_packages", lambda: {"cockpit-m5cardputer": "0~git3"}), \
+    def check_extension(self, installed, *versions):
+        """versions: in the releases and between them; None if not there"""
+        def urlopen(url, **_):
+            version = versions[[base + "version.json" for base in self.store.EXTENSION_FILES].index(url)]
+            if not version:
+                raise OSError("not found")
+            return io.BytesIO(json.dumps({"version": version, "sha256": "abc"}).encode())
+
+        with mock.patch.object(self.store.urllib.request, "urlopen", urlopen), \
+             mock.patch.object(self.store, "installed_packages", lambda: {"cockpit-m5cardputer": installed}), \
              mock.patch("sys.stdout", new_callable=io.StringIO) as out:
             self.store.check_extension()
         result = json.loads(out.getvalue())
-        self.assertEqual((result["installed"], result["version"], result["update"]), ("0~git3", "0~git20", True))
+        source = [base + "cockpit-m5cardputer.deb" for base in self.store.EXTENSION_FILES].index(result["url"])
+        return result["version"], source, result["update"]
+
+    def test_extension(self):
+        self.assertEqual(self.check_extension("0~git3", None, "0~git20"), ("0~git20", 1, True))
+        self.assertEqual(self.check_extension("0~git3", "1.0", "0~git20"), ("1.0", 0, True))
+        self.assertEqual(self.check_extension("1.0", "1.0", "0~git20"), ("1.0", 0, False))
+        with self.assertRaises(OSError):
+            self.check_extension("1.0", None, None)
 
     def test_only_known_downloads(self):
-        for url in ("https://example.com/x.deb", self.store.EXTENSION_FILES + "other.deb"):
+        for url in ("https://example.com/x.deb", self.store.EXTENSION_FILES[1] + "other.deb"):
             with self.assertRaisesRegex(SystemExit, "official"):
                 self.store.download(url, "0" * 64, "/nonexistent")
 

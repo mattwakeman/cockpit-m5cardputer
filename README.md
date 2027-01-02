@@ -32,8 +32,10 @@ The layout follows Cockpit's [starter kit](https://github.com/cockpit-project/st
 | `src/helpers/` | Python scripts that the page runs on the device |
 | `download/` | The latest built `.deb`, for direct download and for updates |
 | `packaging/debian/` | Metadata for the `.deb` |
+| `packaging/apt/` | Makes the apt repository for a release |
 | `test/device/` | The script behind the debug page, which also runs on its own |
 | `test/unit/` | Tests of the helpers against a simulated device |
+| `test/apt/` | Test of the apt repository with a throwaway key |
 | `test/browser/` | Test of all pages in a real Cockpit, on a simulated device |
 | `build.js`, `Makefile` | Build; the result goes to `dist/` |
 | `pkg/lib/` | Cockpit's shared library, fetched by `make` and not committed |
@@ -45,6 +47,7 @@ the device:
 
     make          # build into dist/
     make check    # type check, lint and unit tests
+    make check-apt        # test the apt repository; needs apt-utils and gpg
     make check-browser    # test the pages; in a container, see test/browser/run.py
     make deb      # build output/cockpit-m5cardputer_<version>_all.deb
 
@@ -74,23 +77,38 @@ To update, use Device controls, or run the same commands again. To remove the ex
 - **Anything else:** open CardputerZero debug, press Copy report and include the report
   in an [issue](https://github.com/mattwakeman/cockpit-m5cardputer/issues).
 
-## Update the download
+## Publish
 
-After a change in `src/`, commit it, then rebuild the package that the install
-command fetches:
+Copies of the extension look for updates in two places:
+
+- **Releases**, such as 1.0, are in an apt repository on GitHub Pages.
+- **Builds between releases** are in `download/` on `main`. Their versions start with
+  `0~git`, which is lower than any release, so only copies without a release get them.
+
+### A build between releases
+
+Commit your change in `src/`, then run this and commit its result:
 
     make download
 
-It also writes `download/version.json`, which tells installed copies about the update.
-Commit both files together.
+### A release
 
-## Release
+On GitHub, open Actions, choose "release", press "Run workflow" and enter a version
+number that is higher than the last one. The workflow tests and builds the package,
+signs and publishes the apt repository, and creates a GitHub release.
 
-Push a version tag. A workflow then builds the package and publishes it as
-`cockpit-m5cardputer.deb` in a GitHub release:
+This needs to be set up once:
 
-    git tag 0.1
-    git push origin 0.1
+1. In the repository's Settings, Pages, choose "GitHub Actions" as the source.
+2. Create a signing key on a computer with `gpg`:
+
+       gpg --batch --passphrase '' --quick-generate-key "cockpit-m5cardputer apt repository" ed25519 sign never
+       gpg --armor --export-secret-keys "cockpit-m5cardputer apt repository" > signing-key.asc
+
+3. In Settings, Secrets and variables, Actions, add a repository secret with the name
+   `APT_SIGNING_KEY` and the contents of `signing-key.asc`.
+4. Keep `signing-key.asc` somewhere safe and private. With another key, every user has
+   to set up the repository again.
 
 ## License
 

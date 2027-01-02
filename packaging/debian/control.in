@@ -8,4 +8,5 @@ Section: admin
 Priority: optional
 Homepage: https://github.com/mattwakeman/cockpit-m5cardputer
 Description: Cockpit module for the M5Stack CardputerZero
- Adds a CardputerZero page to the Cockpit web console.
+ Adds pages to the Cockpit web console that show the screen, camera and sensors
+ live, manage and install apps, and control the device.
