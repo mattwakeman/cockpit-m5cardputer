@@ -9,6 +9,7 @@ the layout, building and installing. This file has what the code does not show.
     npm run eslint:fix                    # fix most lint errors
     python3 test/unit/test_helpers.py     # helper tests only, about 2 seconds
     make check-browser                    # use every page in a real Cockpit, about 30 seconds
+    make check-apt                        # apt repository with a throwaway key, about 1 second
     make devel-install                    # once: serve dist/ from a local Cockpit
     make watch                            # rebuild on changes
 
@@ -40,9 +41,12 @@ the layout, building and installing. This file has what the code does not show.
 - **Installs are checked.** `helpers/store.py` accepts only known hosts, and
   checks the SHA-256 and the package name before it runs apt. Removal refuses to
   take the launcher or Cockpit with it, and removes only what the user confirmed.
-- **The extension updates from `main`.** Device controls compares the installed version
-  with `download/version.json` on `main`, so merging a new build offers it to everyone.
-  Versions come from the commit time and must only go up.
+- **The extension updates from two places.** Device controls takes the highest version
+  from the apt repository on GitHub Pages (releases) and from `download/version.json` on
+  `main` (`0~git…` builds, lower than any release). So merging a new build offers it to
+  everyone without a release. Versions must only go up.
+- **The apt repository holds only the newest release,** and its key is in the `.sources`
+  file that users download. A new key breaks updates for all of them.
 - **Support Cockpit 337,** the version in Debian 13. `pkg/lib` is pinned to a newer
   commit in the `Makefile`, so check that a new API also exists in 337.
 
@@ -82,7 +86,7 @@ report confirms or contradicts one, update the code and this table together.
   `pages.js` uses every page in Chromium. It needs root and installs a small package
   with apt, so run it in a container. Set `CHROMIUM` if the browser is not at
   `/usr/bin/chromium`.
-- Both suites run on every pull request, in `.github/workflows/test.yml`. The browser
+- All suites run on every pull request, in `.github/workflows/test.yml`. The browser
   test runs on Debian 13, for the same Cockpit version as the device.
 - The browser test does not judge looks. After changing a page, also look at it, in
   light and dark mode.

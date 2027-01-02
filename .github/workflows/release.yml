@@ -1,41 +1,75 @@
-# Push a version tag such as 0.1 to build the .deb and publish it as a release.
-# The file name is fixed, so releases/latest/download/cockpit-m5cardputer.deb
-# always serves the newest version.
+# Start this by hand with a version number. It builds the .deb, publishes the
+# apt repository on GitHub Pages and creates a GitHub release with the same file.
 name: release
+run-name: release ${{ inputs.version }}
 on:
-  push:
-    tags:
-      # this is a glob, not a regexp
-      - '[0-9]*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version, such as 1.0; higher than the last one
+        required: true
+
+concurrency: release
 
 jobs:
-  deb:
+  release:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
-      # create the GitHub release
+      # create the GitHub release and its tag
       contents: write
+      # publish on GitHub Pages
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    env:
+      VERSION: ${{ inputs.version }}
+      GH_TOKEN: ${{ github.token }}
     steps:
+      - name: Check the version
+        run: |
+          [[ "$VERSION" =~ ^[0-9]+(\.[0-9]+)*$ ]] || { echo "::error::Use numbers and dots, such as 1.0"; exit 1; }
+          last=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=1" --jq '.[0].tag_name // "0"')
+          dpkg --compare-versions "$VERSION" gt "$last" || { echo "::error::The last version is $last"; exit 1; }
+
       - uses: actions/checkout@v7
         with:
-          # git describe needs the tags
-          fetch-depth: 0
           persist-credentials: false
 
       - uses: actions/setup-node@v7
         with:
           node-version: 24
 
-      - name: Check
-        run: make check
+      - run: sudo apt-get update && sudo apt-get install -y apt-utils gpg
+
+      - run: make check check-apt
 
       - name: Build package
-        run: make deb VERSION="$GITHUB_REF_NAME"
+        run: make deb VERSION="$VERSION"
+
+      - name: Make the apt repository
+        env:
+          APT_SIGNING_KEY: ${{ secrets.APT_SIGNING_KEY }}
+        run: |
+          [ -n "$APT_SIGNING_KEY" ] || { echo "::error::The secret APT_SIGNING_KEY is missing, see the README"; exit 1; }
+          export GNUPGHOME="$RUNNER_TEMP/key"
+          mkdir -m 700 "$GNUPGHOME"
+          gpg --batch --quiet --import <<< "$APT_SIGNING_KEY"
+          packaging/apt/make-repo.sh "output/cockpit-m5cardputer_${VERSION}_all.deb" site \
+              "https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}"
+          rm -r "$GNUPGHOME"
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+
+      - id: pages
+        uses: actions/deploy-pages@v5
 
       - name: Create release
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
-          cp "output/cockpit-m5cardputer_${GITHUB_REF_NAME}_all.deb" cockpit-m5cardputer.deb
-          gh release create "$GITHUB_REF_NAME" cockpit-m5cardputer.deb \
-            --verify-tag --title "$GITHUB_REF_NAME" --generate-notes
+          gh release create "$VERSION" site/cockpit-m5cardputer.deb --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --title "$VERSION" --generate-notes

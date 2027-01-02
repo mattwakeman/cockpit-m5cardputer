@@ -42,6 +42,10 @@ check: $(NODE_MODULES_TEST) $(COCKPIT_REPO_STAMP)
 	python3 test/unit/test_helpers.py
 	bash -n test/device/probe.sh
 
+# needs apt-utils and gpg
+check-apt:
+	test/apt/run.sh
+
 # needs root, Cockpit, Chromium and ffmpeg; see test/browser/run.py
 check-browser: $(DIST_TEST)
 	python3 test/browser/run.py
@@ -65,10 +69,10 @@ deb: $(NODE_MODULES_TEST) $(COCKPIT_REPO_STAMP)
 	sed 's/@VERSION@/$(VERSION)/' packaging/debian/control.in > "$$root/DEBIAN/control"; \
 	dpkg-deb --root-owner-group --build "$$root" $(DEB)
 
-# the build that the README links to and that installed copies update to
+# the build between releases; copies without a released version update to it
 download: VERSION := 0~git$(shell git show --no-patch --format=%ct)
 download: deb
 	cp $(DEB) download/$(DEB_NAME).deb
 	printf '{"version": "%s", "sha256": "%s"}\n' '$(VERSION)' "$$(sha256sum < $(DEB) | cut -d' ' -f1)" > download/version.json
 
-.PHONY: all watch check check-browser install devel-install deb download
+.PHONY: all watch check check-apt check-browser install devel-install deb download

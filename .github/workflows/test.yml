@@ -17,7 +17,9 @@ jobs:
         with:
           node-version: 24
 
-      - run: make check
+      - run: sudo apt-get update && sudo apt-get install -y apt-utils gpg
+
+      - run: make check check-apt
 
   browser:
     runs-on: ubuntu-latest
